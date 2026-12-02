@@ -1,4 +1,4 @@
-# Item Collection UI v1.5.0
+# Item Collection UI v1.7.0
 
 A card collection window for your whole account. Deposit cards to complete them, activate themed combo sets, and every character on the account earns small permanent bonuses. Shows each card's real art, in a soft album-style window. Open it with the card icon in the Basic Info menu or @collection. Renewal and pre-renewal.
 
@@ -26,9 +26,9 @@ A completed card gives a bonus based on where it goes:
 Boss cards give double and MVP cards triple.
 
 ## Finding and depositing cards
-Pick a card and open **Where to find** to see which monsters drop it, with this server's real rates. **Bulk Deposit**, above the list, shows every card in your bag the collection still needs. Untick any you want to keep, check the total fee, and deposit them all at once.
+Pick a card and open **Drops** to see which monsters drop it, with this server's real rates. **Navi** beside a monster opens the game's Navigation window and searches for it, so you can see which maps it lives on. **Bulk Deposit**, above the list, shows every card in your bag the collection still needs. Untick any you want to keep, check the total fee, and deposit them all at once.
 
-Cards you carry that the collection can take glow green and show how many, and **In Bag** lists them. It updates when you open the window, change tabs or move cards. Click the card picture to see it full size. The gear button by the search box hides fees, the item ID and the bag count.
+Cards you carry that the collection can take glow green and show how many, and **In Bag** lists them. It updates when you open the window, change tabs or move cards. Click the card picture to see it full size. The gear button by the search box hides fees, the item ID and the bag count, and sets the window, text and card sizes.
 
 ## Combo Collections
 Open **Combos** to see 10 themed sets. Deposit 3 of each card in a set (an MVP card needs only 1), then click **Activate Bonus**. Combos use nothing up: your cards stay in your collection. If you withdraw a card and fall below what a set needs, its bonus pauses, and comes back when you deposit again. In a combo's panel, **Deposit from Bag** adds just what the set still needs, and **Withdraw Set** takes the set's cards back after showing you a list.
@@ -60,26 +60,45 @@ When you pick up a card the collection still needs, autoloot included, a chat li
 These are in the app, under **Settings → Mods → Item Collection UI**. Click **Apply & restart** after changing them.
 - **Let the collection store extra copies:** deposit above a card's limit, up to 9,999. Off by default.
 - **Give collection bonuses**, fees, and copies needed for each card type and combo.
+- **Include cards from other mods:** on by default.
 - **Show the card icon** and **Show the Support the author button**.
 
-The gear button in the window has each player's own display choices.
+The gear button in the window has each player's own display choices, including **Size**: the window, the text and the cards, each Small, Normal, Large or Largest. A size larger than your screen fits the screen.
 
 ## Adding your own combos
-Combos live in two files that must match: `npc/item-collection-v1.5.0.txt` (`.comboName$`, `.comboCards$`, `.comboGives$`) and `client/rules.json` (`combos`). Each bonus is a number from the bonus list plus a value, so `12:5` is the 13th bonus, +5. To add a bonus, add it at the end of both lists (`.bonus$` and `kinds`). It can be `bonus bLuk` or `bonus2 bAddRace,RC_Demon`.
+Every combo is one line in `npc/item-collection-combos.txt`, and the window asks the server for them, so that is the only file to edit:
 
-Only use bonuses that simply add up, such as `bAddRace` or `bSubEle`. Withdrawing a card takes a bonus away by adding its negative, so effects like `bHPRegenRate` give wrong stats. Give each new combo the next id, and never reuse one: an activation is saved under its id.
+```
+callfunc "F_ICUI_Combo", 1000, "Pack Mule", "4031,4161,4126,4166,4163", "bonus bAddMaxWeight,1000;", "Max weight +100";
+```
 
-Updating the mod replaces its folder, so keep a copy of your edits.
+That is an id, the name, the card ids, the bonus script, and the text the window shows. The script is any bonus script, like an item's, so it can check a job too: `if (BaseClass != JOB_MERCHANT) { bonus bMaxHP,300; }`. Leave the text out when the script is only plain lines like `bonus bLuk,5;` for bonuses the window lists; it then adds them into **Bonuses** itself.
+
+Pick ids of 1000 or more for your own, and never reuse or renumber one: each account's activation is saved under its id. Restart the server after editing. The server log says how many combos loaded, and why any was skipped.
+
+Updating the mod replaces its folder. To keep your combos through updates, put them in your own script or mod instead, under an `OnICUICombos` label:
+
+```
+-	script	MyCombos	-1,{
+OnICUICombos:
+	callfunc "F_ICUI_Combo", 1000, "Pack Mule", "4031,4161,4126,4166,4163", "bonus bAddMaxWeight,1000;", "Max weight +100";
+	end;
+}
+```
 
 ## Fees
 Depositing costs 1,000 Zeny per card and withdrawing costs 10,000 Zeny per card. You can change both in Settings.
 
 ## Which cards count
-Every card a monster drops in the era you are playing: 449 in pre-renewal and 907 in renewal. Cards added by other mods are not in the list.
+Every card a monster drops in the era you are playing: 449 in pre-renewal and 907 in renewal. Cards from supported mods join too, below.
+
+## Cards from other mods
+With **Renewal World Cards** on (pre-renewal), its 95 cards join the collection under their usual slots, marked Renewal World. Each appears once a monster on your server drops it, so a boss card needs its boss on the server too. They count toward milestones, so the goals grow with them. Turn **Include cards from other mods** off in Settings to leave them out. Anything already deposited stays saved.
 
 ## Support
 If you enjoy this mod, you can [buy DaggerHashimoto a coffee](https://buymeacoffee.com/miisteryap). It is entirely optional, and nothing in the mod depends on it. The **Support the author** button in the window opens that page, or copies the link when the app can't open it. You can hide the button in Settings.
 
 ## Known limits
+- **Navi** works with the game's Navigation window, which has no official way in for mods. It needs the Navigation button in the Basic Info menu. If a game update changes that window, Navi may stop working; the rest of the window is not affected.
 - Card art comes from your own game data. A card your client has no picture for shows its item icon instead.
 - If the server crashes rather than shutting down normally, a character can have its bonus counted twice until its next logout.

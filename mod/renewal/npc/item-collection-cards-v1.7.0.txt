@@ -1,9 +1,10 @@
-//===== Item Collection UI v1.5.0: renewal card table (generated) =====
+//===== Item Collection UI v1.7.0: renewal card table (generated) =====
 -	script	ItemCollectionCards	-1,{
 	end;
 OnInit:
 	freeloop(1);
 	$@ICUI_era$ = "renewal";
+	$@ICUI_base = 907;
 	$@ICUI_total = 907;
 	$@ICUI_tier[31022] = 1; $@ICUI_cat[31022] = 4; $@ICUI_mobs$[31022] = "2995";
 	$@ICUI_tier[300142] = 1; $@ICUI_cat[300142] = 0; $@ICUI_mobs$[300142] = "20803";
@@ -912,6 +913,11 @@ OnInit:
 	$@ICUI_tier[4274] = 1; $@ICUI_cat[4274] = 0; $@ICUI_mobs$[4274] = "1298,2605";
 	$@ICUI_tier[4275] = 1; $@ICUI_cat[4275] = 4; $@ICUI_mobs$[4275] = "1197,2604";
 	$@ICUI_tier[4435] = 1; $@ICUI_cat[4435] = 4; $@ICUI_mobs$[4435] = "1864,2603";
+	// Other mods' cards: candidates until S_Extras finds them on the server.
+	$@ICUI_xdone = 0;
+	deletearray $@ICUI_xon;
+	$@ICUI_xcount = 0;
+
 	freeloop(0);
 	end;
 }

@@ -22,11 +22,10 @@ function npcArray(name) {
     return m[1].split(',').map(s => s.trim().replace(/^"|"$/g, ''));
 }
 
-function npcCombo(name) {
-    const m = code.match(new RegExp(`setarray \\.${name}\\$\\[1\\], ([^;]+);`));
-    assert(m, name);
-    return [...m[1].matchAll(/"([^"]*)"/g)].map(g => g[1]);
-}
+// npc/item-collection-combos.txt: one F_ICUI_Combo line per combo.
+const combosFile = read('npc/item-collection-combos.txt');
+const combos = [...combosFile.matchAll(/^\tcallfunc "F_ICUI_Combo", (\d+), "([^"]*)", "([^"]*)", "([^"]*)"(?:, "([^"]*)")?;/gm)]
+    .map(m => ({ id: Number(m[1]), name: m[2], cards: m[3].split(',').map(Number), script: m[4], text: m[5] || '' }));
 
 function eraTable(folder) {
     const text = read(`${folder}/npc/item-collection-cards-v${VERSION}.txt`);
@@ -96,15 +95,20 @@ function eraTable(folder) {
         assert(/if \(\.@have < \.@need\)\s+dispbottom "Item Collection: "/.test(code));
     });
 
-    await check('combos: server and window agree, every card is in both eras', () => {
-        assert.deepEqual(npcCombo('comboName'), rules.combos.map(c => c.name));
-        assert.deepEqual(npcCombo('comboCards'), rules.combos.map(c => c.cards.join(',')));
-        assert.deepEqual(npcCombo('comboGives'), rules.combos.map(c => c.gives.map(g => g.join(':')).join(',')));
-        assert.deepEqual(rules.combos.map(c => c.id), rules.combos.map((_, i) => i + 1));
+    await check('combos: one file the server reads, every card in both eras, each switched on its own', () => {
+        assert.equal(combos.length, (combosFile.match(/F_ICUI_Combo/g) || []).length - 1, 'every line parsed');
+        assert.deepEqual(combos.map(c => c.id), combos.map((_, i) => i + 1));
         for (const file of ['cards-pre.json', 'cards-re.json']) {
             const ids = new Set(json(`client/${file}`).map(c => c.id));
-            for (const combo of rules.combos) for (const id of combo.cards) assert(ids.has(id), `${combo.name}: ${id} in ${file}`);
+            for (const combo of combos) for (const id of combo.cards) assert(ids.has(id), `${combo.name}: ${id} in ${file}`);
         }
+        for (const combo of combos) assert(combo.script.length <= 440 && !/[|~]/.test(combo.name + combo.text), combo.name);
+        assert.equal(rules.combos, undefined, 'the window asks the server for combos');
+        assert(/donpcevent "::OnICUICombos";\s*callsub S_Combos;/.test(code));
+        assert(/^function\tscript\tF_ICUI_Combo\t\{/m.test(npc));
+        assert(/^OnICUICombos:/m.test(combosFile));
+        assert(code.includes('bonus_script "{ if (@icui_c" + .@c + ") { " + $@ICUI_cscript$[.@c] + " } }", 2000000, 520;'));
+        assert(/if \(\.@recalc\)\s*recalculatestat;/.test(code));
     });
 
     await check("bonus script: the largest possible total fits rAthena's 512 characters", () => {
@@ -215,6 +219,11 @@ function eraTable(folder) {
         const parts = plugin.bulkBatches(many);
         assert.equal(parts.length, 3);
         for (const part of parts) assert(`depm ${part}`.length <= 180, 'under the 200 character request cap');
+        assert.deepEqual(plugin.parseCombos(['1~A~4001,4002~8:5,13:3,~', '1000~Pack Mule~4031~~Max weight +100', '7~B~4001~99:1,~', ''], rules.kinds), [
+            { id: 1, name: 'A', cards: [4001, 4002], gives: [[8, 5], [13, 3]], text: '' },
+            { id: 1000, name: 'Pack Mule', cards: [4031], gives: [], text: 'Max weight +100' },
+            { id: 7, name: 'B', cards: [4001], gives: [], text: '' },
+        ], 'an unknown bonus number is dropped');
         const byId = new Map([[1, { id: 1, tier: 'normal' }], [2, { id: 2, tier: 'mvp' }]]);
         const set = { id: 5, cards: [1, 2], gives: [[0, 4]] };
         assert.equal(plugin.comboState(set, byId, { 1: 2, 2: 1 }, {}, need, 3), 'incomplete');

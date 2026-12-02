@@ -1,4 +1,4 @@
-// Item Collection UI v1.5.0: an account-wide card collection window.
+// Item Collection UI v1.7.0: an account-wide card collection window.
 // Cards and rules ship beside this file (cards-re.json, cards-pre.json,
 // rules.json); what the account has deposited is read from the mod store
 // (client.c.<card id>), and every change goes through npc/item-collection.txt.
@@ -16,13 +16,19 @@ const FRAME_STYLE = `
 .close:active { transform: scale(.92); }
 .body { overflow: hidden; }
 @container style(--ro-game-cursor: on) { * { cursor: none !important; } }
+/* The player's window size. The client writes its own width and height on the
+   element at every drag, so these win with !important, and never pass the screen. */
+:host { width: min(var(--icui-w, 830px), calc(100vw - 8px)) !important; height: min(var(--icui-h, 590px), calc(100vh - 8px)) !important; }
+/* While the title bar is held: one picture of the window moves, nothing inside is redrawn. */
+.frame.moving { will-change: transform; }
+.frame.moving .body * { animation-play-state: paused !important; transition: none !important; }
 `;
 
 const STYLE = `
 :host { font: 12px/1.35 "Segoe UI", Tahoma, Verdana, sans-serif; }
 * { box-sizing: border-box; }
 .root { --ink: #47476b; --soft: #7d7fa3; --blue: #4f7fe0; --blue-deep: #3559bd; --gold: #eeb044; --line: rgba(120, 138, 205, .35); --cream: rgba(255, 253, 246, .86);
-    position: relative; display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 8px 10px; color: var(--ink); overflow: hidden;
+    position: relative; display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 8px 10px; color: var(--ink); overflow: hidden; font-size: calc(12px * var(--ts, 1));
     background: radial-gradient(ellipse 240px 70px at 14% 92%, rgba(255, 255, 255, .85), transparent), radial-gradient(ellipse 300px 90px at 84% 8%, rgba(255, 255, 255, .7), transparent),
         radial-gradient(ellipse 200px 60px at 62% 58%, rgba(255, 255, 255, .45), transparent), linear-gradient(160deg, #c9d6f8 0%, #dfd8f6 42%, #f5dfe9 76%, #fdeedd 100%); }
 button { font: inherit; color: inherit; }
@@ -44,7 +50,7 @@ button { font: inherit; color: inherit; }
 .zeny::before { content: ''; width: 12px; height: 12px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, #ffe9a6, var(--gold) 70%); box-shadow: 0 0 0 1px #c98f2b inset; }
 
 .main { flex: 1; display: flex; gap: 8px; min-height: 0; }
-.rail { width: 104px; display: flex; flex-direction: column; gap: 5px; }
+.rail { width: calc(104px * var(--ts, 1)); display: flex; flex-direction: column; gap: 5px; }
 .rail hr { width: 100%; margin: 3px 0; border: 0; border-top: 1px solid var(--line); }
 .nav, .chip { position: relative; display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 5px 9px; border: 1px solid rgba(255, 255, 255, .95); border-radius: 13px; background: rgba(255, 255, 255, .78); cursor: pointer;
     transition: transform .14s ease, box-shadow .14s ease, background .14s ease, color .14s ease; }
@@ -65,7 +71,7 @@ button { font: inherit; color: inherit; }
 .pill:active { transform: scale(.95); }
 .pill.on { color: var(--blue-deep); font-weight: 600; border-color: var(--blue); background: #e8effd; }
 .shown { margin-left: auto; color: var(--soft); white-space: nowrap; }
-.grid { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: grid; grid-template-columns: repeat(auto-fill, minmax(82px, 1fr)); gap: 7px; align-content: start; padding: 3px; scrollbar-width: thin; scrollbar-color: #a9b8e6 transparent; }
+.grid { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--card, 82px), 1fr)); gap: 7px; align-content: start; padding: 3px; scrollbar-width: thin; scrollbar-color: #a9b8e6 transparent; }
 
 .tile { --rim: #9db7ea; position: relative; min-width: 0; padding: 3px 3px 4px; border: 2px solid var(--rim); border-radius: 9px; background: #fff; cursor: pointer; transition: transform .15s cubic-bezier(.2, .9, .3, 1.3), box-shadow .15s ease; }
 .tile.boss { --rim: #b58ae6; }
@@ -95,7 +101,7 @@ button { font: inherit; color: inherit; }
 .prog span { position: relative; font-weight: 600; }
 .tile.celebrate { animation: celebrate .7s cubic-bezier(.2, .9, .3, 1.3); }
 
-.right { width: 214px; display: flex; flex-direction: column; min-height: 0; padding: 10px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #a9b8e6 transparent; }
+.right { width: calc(214px * var(--ts, 1)); display: flex; flex-direction: column; min-height: 0; padding: 10px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #a9b8e6 transparent; }
 .detail { display: flex; flex-direction: column; gap: 5px; animation: fade .2s ease; }
 .card-detail { flex: 1; min-height: 0; }
 .info { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 5px; overflow-y: auto; padding-right: 2px; scrollbar-width: thin; scrollbar-color: #a9b8e6 transparent; }
@@ -209,7 +215,9 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 .types label { display: flex; align-items: center; gap: 7px; white-space: nowrap; cursor: pointer; }
 .types input { margin: 0; accent-color: var(--blue); }
 .options select { font: inherit; }
-.tile.inbag { box-shadow: 0 0 0 2px #6fcf73, 0 0 10px rgba(111, 207, 115, .75); animation: inbag 2.4s ease-in-out infinite; }
+/* The glow pulses by opacity alone, which the graphics card does without redrawing the list. */
+.tile.inbag { box-shadow: 0 0 0 2px #6fcf73, 0 0 8px rgba(111, 207, 115, .7); }
+.tile.inbag::before { content: ''; position: absolute; inset: -2px; border-radius: 10px; box-shadow: 0 0 16px rgba(111, 207, 115, 1); opacity: 0; pointer-events: none; animation: inbag 2.4s ease-in-out infinite; }
 .tile.inbag img { filter: none; }
 .tile.sel.inbag { box-shadow: 0 0 0 2px var(--blue), 0 0 10px rgba(111, 207, 115, .75); }
 .bagtag { position: absolute; left: 6px; top: 6px; z-index: 1; padding: 0 5px; border-radius: 8px; color: #fff; font-size: 10px; font-weight: 700; line-height: 15px; background: linear-gradient(#6fcf73, #3f9e47); box-shadow: 0 1px 3px rgba(0, 0, 0, .4); }
@@ -218,7 +226,7 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 .need small { flex: none; margin-left: auto; margin-right: 6px; color: #2f8a3c; font-size: 10px; font-weight: 600; }
 .set-acts { display: flex; flex-direction: column; gap: 5px; margin-top: 4px; }
 .bulk-row.drop-below small { color: #a83246; font-weight: 600; }
-@keyframes inbag { 50% { box-shadow: 0 0 0 2px #6fcf73, 0 0 16px rgba(111, 207, 115, 1); } }
+@keyframes inbag { 50% { opacity: 1; } }
 .bar u { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -1px; border-radius: 1px; background: #a9b4d8; }
 .bar u.got { background: var(--gold); box-shadow: 0 0 4px var(--gold); }
 .row.mile { align-items: flex-start; }
@@ -233,6 +241,29 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 .coffee:hover { transform: translateY(-1px); filter: brightness(1.04); box-shadow: 0 3px 8px rgba(190, 130, 40, .35); }
 .coffee:active { transform: scale(.96); }
 
+/* The window's own scrollbars: dragging the browser's freezes the game cursor. */
+.grid, .right, .info, .totals, .combos, .bulk-list, .rail { scrollbar-width: none; }
+.rail { min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.rail::-webkit-scrollbar { display: none; }
+.rail.overflowing { padding-right: 11px; }
+.rail > * { flex: none; }
+/* At large text sizes the filter buttons wrap to a second row instead of running under the panel beside them. */
+.filters { flex-wrap: wrap; row-gap: 4px; }
+.grid::-webkit-scrollbar, .right::-webkit-scrollbar, .info::-webkit-scrollbar, .totals::-webkit-scrollbar, .combos::-webkit-scrollbar, .bulk-list::-webkit-scrollbar { display: none; }
+.grid { padding-right: 12px; }
+.combos, .totals, .bulk-list { padding-right: 12px; }
+.info { padding-right: 11px; }
+.sbar { position: absolute; z-index: 2; width: 8px; border-radius: 4px; background: rgba(120, 138, 205, .16); cursor: pointer; }
+.sbar[hidden] { display: none; }
+.sbar i { position: absolute; left: 1px; right: 1px; top: 0; border-radius: 3px; background: #a9b8e6; transition: background .12s ease; }
+.sbar:hover i, .sbar.drag i { background: var(--blue); }
+.navi { flex: none; padding: 0 6px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--blue-deep); font-size: 10px; line-height: 15px; cursor: pointer; transition: background .12s ease, transform .12s ease; }
+.navi:hover { background: #e8effd; transform: translateY(-1px); }
+.navi:active { transform: scale(.94); }
+.options .size { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 4px 8px; }
+.options .size select { min-width: 0; }
+.rarity .from { color: #2f8a7a; font-weight: 600; }
+
 @keyframes fade { from { opacity: 0; transform: translateY(3px); } }
 @keyframes rise { from { opacity: 0; transform: translateX(-6px); } }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -243,12 +274,22 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) { .root *, .root *::before, .root *::after { animation: none !important; transition: none !important; } }
 `;
 
+// Every font size scales with the player's text size choice (--ts on .root).
+const SIZED_STYLE = STYLE.replace(/font-size: (\d+)px/g, 'font-size: calc($1px * var(--ts, 1))');
+
 const escape = text => String(text).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const commas = n => Number(n || 0).toLocaleString('en-US');
 const whole = (value, fallback, min, max) => Number.isSafeInteger(value) ? Math.min(max, Math.max(min, value)) : fallback;
 const MENU_ICON_ID = 'item_collection_icon';
 const SUPPORT_URL = 'https://buymeacoffee.com/miisteryap';
 const RARITY = { normal: ['Normal', '◆'], boss: ['Boss', '◆◆'], mvp: ['MVP', '◆◆◆'] };
+/** Size choices: the window in pixels, text as a factor, and a card tile's least width. */
+export const SIZES = {
+    window: { small: [740, 540], normal: [830, 590], large: [960, 680], largest: [1120, 780] },
+    text: { small: 0.9, normal: 1, large: 1.15, largest: 1.3 },
+    card: { small: 66, normal: 82, large: 104, largest: 128 },
+};
+const SIZE_NAMES = { small: 'Small', normal: 'Normal', large: 'Large', largest: 'Largest' };
 
 /** One reply from npc/item-collection.txt: { ok, fields } or { ok: false, message }. */
 export function parseReply(text) {
@@ -311,6 +352,15 @@ export const formatRate = rate => `${(rate / 100).toFixed(2).replace(/\.?0+$/, '
 export function parseBag(text) {
     return String(text).split(',').map(part => part.split(':').map(Number)).filter(([id, amount]) => id > 0 && amount > 0);
 }
+
+/** An 'extras' reply as card ids. */
+export const parseIds = text => String(text).split(',').map(Number).filter(id => Number.isSafeInteger(id) && id > 0);
+
+/** A 'combos' reply's fields, one per combo: id~name~cards~gives~text. Gives are the plain bonus lines, as [kind, value]. */
+export const parseCombos = (fields, kinds) => fields.filter(Boolean).map(field => {
+    const [id, name, cards, gives, text] = field.split('~');
+    return { id: Number(id), name, cards: parseIds(cards), gives: String(gives || '').split(',').filter(Boolean).map(pair => pair.split(':').map(Number)).filter(([kind]) => kinds[kind]), text: text || '' };
+});
 
 /** What a bulk deposit can take: each card in the bag that still needs copies, and how many. */
 /** The counts a many-card reply carries, where 0 is a real answer: a card fully withdrawn. */
@@ -390,7 +440,7 @@ export default function init(parameters, api) {
         style.textContent = FRAME_STYLE;
         frame.append(style);
     }
-    body.innerHTML = `<style>${STYLE}</style><div class="root">
+    body.innerHTML = `<style>${SIZED_STYLE}</style><div class="root">
         <div class="glass head"><span class="count">Collected <b>0</b> / <span class="all">0</span></span><div class="bar"><i></i></div><span class="zeny">0</span>
             <label class="search"><input placeholder="Search card name or ID" maxlength="40" aria-label="Search cards"><button class="clear" type="button" title="Clear search" hidden>&times;</button></label><select class="stype" title="What to search" aria-label="What to search"><option value="name">Name</option><option value="effect">Effect</option>${bonusesOn ? '<option value="bonus">Bonus</option>' : ''}</select><button class="gear" title="Display options" aria-label="Display options">\u2699</button></div>
         <div class="main"><div class="rail"></div><div class="glass left"></div><div class="glass right"></div></div>
@@ -401,6 +451,102 @@ export default function init(parameters, api) {
     const right = $('.right');
     const input = $('.search input');
     const clear = $('.clear');
+    const rootBox = $('.root');
+
+    // While the title bar is held, the frame moves as one picture (FRAME_STYLE .moving).
+    const frameBox = frame.querySelector?.('.frame');
+    frame.querySelector?.('.title')?.addEventListener('pointerdown', event => {
+        if (event.target.closest?.('.close') || !frameBox) return;
+        frameBox.classList.add('moving');
+        const done = () => {
+            frameBox.classList.remove('moving');
+            removeEventListener('pointerup', done);
+            removeEventListener('pointercancel', done);
+        };
+        addEventListener('pointerup', done);
+        addEventListener('pointercancel', done);
+    });
+
+    // The window's own scrollbars. The browser's scrollbar holds the mouse while it is
+    // dragged, so the game's drawn cursor stops following it; these use pointer events.
+    const SCROLLERS = '.grid, .right, .info, .totals, .combos, .bulk-list, .rail';
+    const scrollBars = new Map();
+    let barFrame = 0;
+    const scheduleBars = () => { barFrame ||= requestAnimationFrame(syncBars); };
+    const sizeWatch = new ResizeObserver(scheduleBars);
+    function placeBar(el, bar, base = rootBox.getBoundingClientRect()) {
+        const room = el.scrollHeight - el.clientHeight;
+        const box = el.getBoundingClientRect();
+        bar.room = room;
+        el.classList.toggle('overflowing', room > 1);
+        if (room <= 1 || box.height < 30) { bar.track.hidden = true; return; }
+        bar.track.hidden = false;
+        const height = box.height - 8;
+        const thumb = Math.max(24, height * el.clientHeight / el.scrollHeight);
+        bar.span = height - thumb;
+        Object.assign(bar.track.style, { left: `${box.right - base.left - 10}px`, top: `${box.top - base.top + 4}px`, height: `${height}px`, zIndex: el.closest('.bulk') ? '7' : '2' });
+        bar.thumb.style.height = `${thumb}px`;
+        bar.thumb.style.transform = `translateY(${bar.span * Math.min(1, el.scrollTop / room)}px)`;
+    }
+    function makeBar(el) {
+        const track = document.createElement('div');
+        // ro-custom-scrollbar: the client's own name for one, which its cursor shows as clickable.
+        track.className = 'sbar ro-custom-scrollbar';
+        track.innerHTML = '<i></i>';
+        const bar = { track, thumb: track.firstChild, room: 0, span: 0 };
+        bar.thumb.addEventListener('pointerdown', event => {
+            event.preventDefault();
+            event.stopPropagation();
+            const from = event.clientY;
+            const start = el.scrollTop;
+            track.classList.add('drag');
+            const move = e => { if (bar.span > 0) el.scrollTop = start + (e.clientY - from) * bar.room / bar.span; };
+            const up = () => {
+                track.classList.remove('drag');
+                removeEventListener('pointermove', move);
+                removeEventListener('pointerup', up);
+                removeEventListener('pointercancel', up);
+            };
+            addEventListener('pointermove', move);
+            addEventListener('pointerup', up);
+            addEventListener('pointercancel', up);
+        });
+        // A click on the track pages toward it.
+        track.addEventListener('pointerdown', event => {
+            if (event.target !== track) return;
+            event.preventDefault();
+            const above = event.clientY < bar.thumb.getBoundingClientRect().top;
+            el.scrollTop += (above ? -1 : 1) * el.clientHeight * 0.9;
+        });
+        track.addEventListener('wheel', event => { event.preventDefault(); el.scrollTop += event.deltaY; }, { passive: false });
+        rootBox.append(track);
+        sizeWatch.observe(el);
+        return bar;
+    }
+    function syncBars() {
+        barFrame = 0;
+        const live = new Set(rootBox.querySelectorAll(SCROLLERS));
+        for (const [el, bar] of scrollBars)
+            if (!live.has(el)) { bar.track.remove(); sizeWatch.unobserve(el); scrollBars.delete(el); }
+        const base = rootBox.getBoundingClientRect();
+        for (const el of live) {
+            if (!scrollBars.has(el)) scrollBars.set(el, makeBar(el));
+            placeBar(el, scrollBars.get(el), base);
+        }
+    }
+    rootBox.addEventListener('scroll', event => {
+        const bar = scrollBars.get(event.target);
+        if (bar) placeBar(event.target, bar);
+    }, true);
+    const contentWatch = new MutationObserver(scheduleBars);
+    contentWatch.observe(rootBox, { childList: true, subtree: true });
+    addEventListener('resize', scheduleBars);
+    api.cleanup(() => {
+        contentWatch.disconnect();
+        sizeWatch.disconnect();
+        cancelAnimationFrame(barFrame);
+        removeEventListener('resize', scheduleBars);
+    });
 
     let rules = null;
     let cards = [];
@@ -426,6 +572,17 @@ export default function init(parameters, api) {
     const VIEWS = [['stats', 'Stats'], ...(bonusesOn ? [['collect', 'Collect']] : []), ['find', 'Drops']];
     const defaultView = () => (VIEWS.some(([key]) => key === shown$.defaultView) ? shown$.defaultView : bonusesOn ? 'collect' : 'stats');
     const saveShown = () => { try { api.preferences?.set('display', shown$); } catch {} };
+    // Window, text and card sizes, per player, from the gear menu.
+    const sizeOf = key => (Object.hasOwn(SIZES[key], shown$.size?.[key]) ? shown$.size[key] : 'normal');
+    function applySize() {
+        const [width, height] = SIZES.window[sizeOf('window')];
+        frame.host?.style.setProperty('--icui-w', `${width}px`);
+        frame.host?.style.setProperty('--icui-h', `${height}px`);
+        rootBox.style.setProperty('--ts', String(SIZES.text[sizeOf('text')]));
+        rootBox.style.setProperty('--card', `${SIZES.card[sizeOf('card')]}px`);
+        scheduleBars();
+    }
+    applySize();
     let detailView = defaultView();
     let searchBy = 'name';
     let typesOpen = false;
@@ -439,6 +596,7 @@ export default function init(parameters, api) {
     const countOf = card => counts[card.id] || 0;
     const percent = (n, full) => `${Math.min(100, 100 * n / full).toFixed(0)}%`;
     const bonusText = card => describeBonus(cardBonus(card, rules), rules);
+    const comboText = combo => combo.text || describeBonus(combo.gives.map(([kind, value]) => ({ kind, value })), rules);
     const goalText = goal => describeBonus(goal.gives.map(([kind, value]) => ({ kind, value })), rules);
     const reachedGoals = () => (bonusesOn ? milestonesReached(cards, counts, need, rules) : []);
     const goalNews = before => {
@@ -542,17 +700,25 @@ export default function init(parameters, api) {
         if (!rules) left.innerHTML = '<div class="empty">Opening the collection…</div>';
         const era = await readAccount();
         if (rules) return;
-        const [list, table] = await Promise.all([
-            fetch(here(era === 'pre-renewal' ? './cards-pre.json' : './cards-re.json')).then(r => r.json()),
+        const file = era === 'pre-renewal' ? 'cards-pre' : 'cards-re';
+        const [base, table, extra, extraReply, comboReply] = await Promise.all([
+            fetch(here(`./${file}.json`)).then(r => r.json()),
             fetch(here('./rules.json')).then(r => r.json()),
+            fetch(here(`./${file}-extra.json`)).then(r => r.json()).catch(() => []),
+            ask('extras'),
+            ask('combos'),
         ]);
+        // Other mods' cards: only those the server found dropping (S_Extras).
+        const extraOn = new Set(extraReply.ok ? parseIds(extraReply.fields.join('|')) : []);
+        const list = [...base, ...extra.filter(card => extraOn.has(card.id))];
         // The client's own item names first: they match what the player sees in game.
         cards = list.map(card => {
             const item = api.items.get(card.id);
             return { ...card, name: typeof item?.name === 'string' && item.name ? item.name : card.name, description: typeof item?.description === 'string' ? item.description : '' };
         }).sort((a, b) => a.name.localeCompare(b.name));
         byId = new Map(cards.map(card => [card.id, card]));
-        rules = table;
+        // Combos come from the server (npc/item-collection-combos.txt and other mods); a set with a card this era lacks is left out.
+        rules = { ...table, combos: comboReply.ok ? parseCombos(comboReply.fields, table.kinds).filter(combo => combo.cards.every(id => byId.has(id))) : [] };
     }
 
     function refresh() {
@@ -688,7 +854,7 @@ export default function init(parameters, api) {
         right.innerHTML = `<div class="detail card-detail"><h3>${escape(card.name)}</h3>
             <div class="info${detailView === 'collect' ? '' : ' finding'}">
             <div class="art" data-zoom title="Click to enlarge"><img alt=""></div>
-            <div class="rarity"><b>${gems}</b> ${rarity} · ${escape(slotLabel(card.category))}</div>
+            <div class="rarity"><b>${gems}</b> ${rarity} · ${escape(slotLabel(card.category))}${card.from ? ` · <span class="from" title="Added by another mod">${escape(card.from)}</span>` : ''}</div>
             <div class="prog ${n >= full ? 'done' : ''}"><i style="width:${percent(n, full)}"></i><span>${n} / ${full} deposited</span></div>
             ${sub ? `<div class="sub">${sub}</div>` : ''}
             <div class="views">${VIEWS.map(([key, label]) => `<button class="pill${detailView === key ? ' on' : ''}" data-view="${key}">${label}</button>`).join('')}</div>
@@ -752,7 +918,13 @@ export default function init(parameters, api) {
         const menu = document.createElement('div');
         menu.className = 'glass options';
         menu.innerHTML = `<b>Display</b>${SHOW.map(([key, label]) => `<label><input type="checkbox" data-show="${key}"${showing(key) ? ' checked' : ''}>${label}</label>`).join('')}
-            <label>First tab <select data-default>${VIEWS.map(([key, label]) => `<option value="${key}"${defaultView() === key ? ' selected' : ''}>${label}</option>`).join('')}</select></label>`;
+            <label>First tab <select data-default>${VIEWS.map(([key, label]) => `<option value="${key}"${defaultView() === key ? ' selected' : ''}>${label}</option>`).join('')}</select></label>
+            <b>Size</b><div class="size">${[['window', 'Window'], ['text', 'Text'], ['card', 'Cards']].map(([key, label]) => `<span>${label}</span><select data-size="${key}" aria-label="${label} size">${Object.keys(SIZES[key]).map(name => `<option value="${name}"${sizeOf(key) === name ? ' selected' : ''}>${SIZE_NAMES[name]}</option>`).join('')}</select>`).join('')}</div>`;
+        menu.querySelectorAll('[data-size]').forEach(box => box.addEventListener('change', () => {
+            shown$.size = { ...(shown$.size || {}), [box.dataset.size]: box.value };
+            saveShown();
+            applySize();
+        }));
         menu.querySelector('[data-default]').addEventListener('change', event => {
             shown$.defaultView = event.target.value;
             saveShown();
@@ -781,8 +953,49 @@ export default function init(parameters, api) {
         const box = right.querySelector('.drops');
         if (!box || selected !== card.id || detailView !== 'find') return;
         const drops = dropCache.get(card.id);
-        box.innerHTML = drops.length ? drops.map((drop, i) => `<div class="drop" style="animation-delay:${Math.min(i, 8) * 25}ms" title="${escape(drop.name)}"><span>${escape(drop.name)}</span><small>Lv ${drop.level}</small><b>${formatRate(drop.rate)}</b></div>`).join('')
+        box.innerHTML = drops.length ? drops.map((drop, i) => `<div class="drop" style="animation-delay:${Math.min(i, 8) * 25}ms" title="${escape(drop.name)}"><span>${escape(drop.name)}</span><small>Lv ${drop.level}</small><b>${formatRate(drop.rate)}</b><button class="navi" data-navi="${escape(drop.name)}" title="Find ${escape(drop.name)} in the Navigation window">Navi</button></div>`).join('')
             : '<div class="quiet">No monster on this server drops this card.</div>';
+        box.querySelectorAll('[data-navi]').forEach(b => b.addEventListener('click', async () => {
+            const name = b.dataset.navi;
+            const found = await naviTo(name);
+            const line = right.querySelector('.msg');
+            if (!line || selected !== card.id) return;
+            line.className = found ? 'msg' : 'msg err';
+            line.textContent = found ? `Searching Navigation for ${name}.` : 'Navigation did not open. Open it from the Basic Info menu, then click Navi again.';
+        }));
+    }
+
+    // The game's Navigation window, searched for a monster. There is no API for it, so
+    // this opens it with the Basic Info menu's own button and fills its search box.
+    const navigation = () => (api.components?.current?.() || []).find(c => c?.name === 'Navigation' && c.root?.querySelector?.('.search-input'));
+    const isShown = component => !!component?.host?.isConnected && getComputedStyle(component.host).display !== 'none';
+    function menuNavigationButton() {
+        for (const component of api.components?.current?.() || [])
+            if (/^BasicInfo/.test(component?.name || '')) {
+                const button = component.root?.querySelector?.('#navigation');
+                if (button) return button;
+            }
+        return null;
+    }
+    async function naviTo(name) {
+        let panel = navigation();
+        if (!isShown(panel)) {
+            const opener = menuNavigationButton();
+            if (!opener) return false;
+            // Menus answer a press or a click, never both. Not bubbling, so the menu window itself doesn't start a drag.
+            for (const type of ['mousedown', 'click']) opener.dispatchEvent(new MouseEvent(type, { bubbles: false, cancelable: true, button: 0, view: window }));
+            for (let i = 0; i < 20 && !isShown(panel = navigation()); i++) await new Promise(done => setTimeout(done, 50));
+            if (!isShown(panel)) return false;
+        }
+        const root = panel.root;
+        const type = root.querySelector('.search-type');
+        if (type && [...type.options].some(option => option.value === 'MOB')) type.value = 'MOB';
+        const box = root.querySelector('.search-input');
+        const go = root.querySelector('.search-button');
+        if (!box || !go) return false;
+        box.value = name;
+        go.click();
+        return true;
     }
 
     // Bulk deposit: a list to confirm, in its own layer over the window.
@@ -992,7 +1205,7 @@ export default function init(parameters, api) {
         const stored = setCards(combo).filter(card => countOf(card) > 0);
         right.innerHTML = `<div class="detail"><h3>${escape(combo.name)}</h3><div class="quiet"><span class="status ${s}">${STATUS[s]}</span></div>
             <h4>Required cards</h4>${rows}
-            <h4>Combo bonus</h4><div class="gain${bonusesOn ? '' : ' off'}">${bonusesOn ? escape(describeBonus(combo.gives.map(([kind, value]) => ({ kind, value })), rules)) : 'Bonuses are off in Settings'}</div>
+            <h4>Combo bonus</h4><div class="gain${bonusesOn ? '' : ' off'}">${bonusesOn ? escape(comboText(combo)) : 'Bonuses are off in Settings'}</div>
             <button class="btn" data-activate${s === 'ready' ? '' : ' disabled'}>${s === 'active' ? 'Active' : 'Activate Bonus'}</button>
             <div class="quiet">Cards remain in your collection.</div>
             <div class="set-acts">
@@ -1041,13 +1254,15 @@ export default function init(parameters, api) {
     function renderTotals() {
         const total = totalBonus(cards, counts, need, rules, active, comboNeed, true);
         const rows = rules.kinds.map((kind, i) => bonusesOn && total[i] ? `<div class="row" style="animation-delay:${i * 35}ms"><span>${escape(kind.label)}</span><b>+${commas(total[i])}</b></div>` : '').join('');
+        // A combo whose bonus is a custom script can't be added into the rows above, so it gets its own line.
+        const custom = bonusesOn ? rules.combos.filter(combo => !combo.gives.length && stateOfCombo(combo) === 'active').map(combo => `<div class="row"><span>${escape(combo.text)}</span><b>${escape(combo.name)}</b></div>`).join('') : '';
         const finishedCards = cards.filter(card => stateOf(card) === 'done').length;
         const goals = (rules.milestones || []).map(goal => {
             const target = Math.ceil(goal.pct * cards.length / 100);
             const got = finishedCards >= target;
             return `<div class="row mile${got ? ' got' : ''}"><span><strong>${goal.pct}%</strong> ${escape(goalText(goal))}</span><b>${got ? 'Reached' : `${commas(finishedCards)} / ${commas(target)}`}</b></div>`;
         }).join('');
-        left.innerHTML = `<div class="totals"><h4>Active collection bonuses</h4>${rows || `<div class="empty">${bonusesOn ? 'Complete a card to earn its bonus.' : 'Collection bonuses are off in Settings.'}</div>`}<h4>Collection milestones</h4>${goals}</div>`;
+        left.innerHTML = `<div class="totals"><h4>Active collection bonuses</h4>${rows + custom || `<div class="empty">${bonusesOn ? 'Complete a card to earn its bonus.' : 'Collection bonuses are off in Settings.'}</div>`}<h4>Collection milestones</h4>${goals}</div>`;
         const keys = Object.keys(rules.categoryLabels).filter(key => cards.some(card => card.category === key));
         right.innerHTML = `<div class="side"><h4>Completed by slot</h4>${keys.map(key => {
             const group = cards.filter(card => card.category === key);

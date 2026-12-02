@@ -1,0 +1,32 @@
+//===== Item Collection UI: combos =========================================
+//= Every combo in the Item Collection window, one line each:
+//=   callfunc "F_ICUI_Combo", <id>, "<name>", "<card ids>", "<bonus script>"{, "<text>"};
+//= id:     each account's activation is saved under it. Never reuse or renumber one.
+//=         1 to 999 are this mod's; pick 1000 or more for your own.
+//= cards:  card item ids, comma separated. A combo with a card the era lacks is left out.
+//= script: any bonus script, like an item's (at most 440 characters).
+//= text:   what the window shows for the bonus. Leave it out when the script is only
+//=         plain lines like "bonus bLuk,5;" for bonuses the window lists; it then
+//=         adds them into Bonuses itself. Names and texts can't hold | or ~.
+//= Restart the server after editing; the server log says how many combos loaded
+//= and why any was skipped.
+//=
+//= Updating the mod replaces this file. To keep your own combos, put them in your
+//= own script (or mod) with an OnICUICombos label, the same way as below.
+//===========================================================================
+-	script	ItemCollectionUI_Combos	-1,{
+	end;
+
+OnICUICombos:
+	callfunc "F_ICUI_Combo", 1, "Poring Family", "4001,4004,4033,4196,4341", "bonus bLuk,5; bonus bFlee2,3;"; // Poring, Drops, Poporing, Marin, Metaling
+	callfunc "F_ICUI_Combo", 2, "Field Critters", "4006,4002,4003,4009,4010", "bonus bVit,3; bonus bMaxHPrate,3;"; // Lunatic, Fabre, Pupa, Chonchon, Willow
+	callfunc "F_ICUI_Combo", 3, "Restless Dead", "4038,4025,4106,4110,4090", "bonus bInt,2; bonus bMaxSPrate,5;"; // Zombie, Skeleton, Mummy, Ghoul, Munak
+	callfunc "F_ICUI_Combo", 4, "Orc Warband", "4066,4071,4085,4256,4255", "bonus bStr,5; bonus bBaseAtk,15;"; // Orc Warrior, Orc Zombie, Orc Skeleton, Orc Archer, Orc Lady
+	callfunc "F_ICUI_Combo", 5, "Sky Hunters", "4015,4325,4056,4040,4019", "bonus bDex,5; bonus bLongAtkRate,5;"; // Condor, Harpy, Dustiness, Creamy, Hornet
+	callfunc "F_ICUI_Combo", 6, "Shadow Thieves", "4016,4020,4064,4042,4051", "bonus bAgi,5; bonus bCritical,5;"; // Thief Bug, Familiar, Zerom, Steel Chonchon, Yoyo
+	callfunc "F_ICUI_Combo", 7, "Arcane Circle", "4113,4190,4141,4171,4139", "bonus bInt,5; bonus bMatk,15;"; // Marionette, Wraith, Evil Druid, Dark Priest, Joker
+	callfunc "F_ICUI_Combo", 8, "Fallen Knights", "4133,4136,4140,4320,4187", "bonus bVit,5; bonus bMaxHPrate,5;"; // Raydric, Khalitzburg, Abysmal Knight, Bloody Knight, Raydric Archer
+	callfunc "F_ICUI_Combo", 9, "Legends of Midgard", "4144,4142,4134,4131,4143", "bonus bStr,2; bonus bAgi,2; bonus bVit,2; bonus bInt,2; bonus bDex,2; bonus bLuk,2; bonus bAspdRate,5;"; // Osiris, Doppelganger, Dracula, Moonlight Flower, Orc Hero
+	callfunc "F_ICUI_Combo", 10, "Night Terrors", "4122,4116,4100,4212,4020", "bonus2 bAddRace,RC_Demon,5; bonus2 bAddRace,RC_Undead,5;"; // Deviruchi, Isis, Sohee, Bongun, Familiar
+	end;
+}

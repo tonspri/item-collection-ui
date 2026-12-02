@@ -1,4 +1,4 @@
-//===== Item Collection UI v1.5.0 ==========================================
+//===== Item Collection UI v1.7.0 ==========================================
 //= Server side of the Item Collection window (client/index.js).
 //= The collection is account-wide: deposited cards are kept in the mod
 //= store's account scope under client.c.<card id>, which the window reads.
@@ -14,12 +14,17 @@
 //=   @icui <n> bagall            -> ok|<card>:<amount>,...
 //=   @icui <n> depm <card>:<amt>,...  -> ok|<zeny>|<refused>|<card>:<deposited>,...
 //=   @icui <n> wdm <card>:<amt>,...   -> the same, withdrawing
-//= Rates are the server's own, read live (1 = 0.01%). The last three can be
+//=   @icui <n> extras            -> ok|<card>,... the other mods' cards in this collection
+//=   @icui <n> combos            -> ok|<id>~<name>~<cards>~<plain gives>~<text>|...
+//= Rates are the server's own, read live (1 = 0.01%). where, bagall, wdm, depm, extras and combos can be
 //= long, so their answers come in several @@reply parts.
 //= Anything refused answers err|<message>. Level 0, so every check is here.
 //=
 //= Combos only look at what is deposited and use nothing up. Activating sets
 //= client.a.<combo>; its bonus counts while that is set and the cards are there.
+//= Combos are listed in npc/item-collection-combos.txt, and any script can add
+//= more from an OnICUICombos label with F_ICUI_Combo (below). Each combo's bonus
+//= is its own bonus_script, added once per login and switched by @icui_c<id>.
 //=
 //= Bonuses: one bonus_script per change, holding only the difference from
 //= what this character already has. Flags 8 (gone at logout) + 512 (other
@@ -40,9 +45,10 @@ OnInit:
 	setarray .valueB[0], 1, 0, 0, 0, 0, 0, 0, 0;
 	setarray .mileAt[0], 10, 25, 50, 75, 100;
 	setarray .mileGives$[0], "8:1,9:1,10:1,11:1,12:1,13:1", "18:2,19:2", "8:1,9:1,10:1,11:1,12:1,13:1,0:10,1:10", "18:3,19:3", "8:2,9:2,10:2,11:2,12:2,13:2,0:20,1:20";
-	setarray .comboName$[1], "Poring Family", "Field Critters", "Restless Dead", "Orc Warband", "Sky Hunters", "Shadow Thieves", "Arcane Circle", "Fallen Knights", "Legends of Midgard", "Night Terrors";
-	setarray .comboCards$[1], "4001,4004,4033,4196,4341", "4006,4002,4003,4009,4010", "4038,4025,4106,4110,4090", "4066,4071,4085,4256,4255", "4015,4325,4056,4040,4019", "4016,4020,4064,4042,4051", "4113,4190,4141,4171,4139", "4133,4136,4140,4320,4187", "4144,4142,4134,4131,4143", "4122,4116,4100,4212,4020";
-	setarray .comboGives$[1], "13:5,14:3", "10:3,18:3", "11:2,19:5", "8:5,0:15", "12:5,16:5", "9:5,15:5", "11:5,1:15", "10:5,18:5", "8:2,9:2,10:2,11:2,12:2,13:2,17:5", "20:5,21:5";
+	// Every script with an OnICUICombos label adds its combos now, then S_Combos checks them.
+	$@ICUI_pn = 0;
+	donpcevent "::OnICUICombos";
+	callsub S_Combos;
 	end;
 
 OnOpen:
@@ -50,6 +56,7 @@ OnOpen:
 	end;
 
 OnPCLoginEvent:
+	callsub S_Extras;
 	deletearray @icui_t;
 	callsub S_Apply;
 	end;
@@ -59,8 +66,15 @@ OnRequest:
 	if (.@req <= 0)
 		end;
 	.@op$ = .@atcmd_parameters$[1];
+	callsub S_Extras;
 	if (getstrlen($@ICUI_era$) == 0) {
 		.@out$ = "err|The card list did not load. Check the server log.";
+	} else if (.@op$ == "extras") {
+		callsub S_ExtraList, .@req;
+		end;
+	} else if (.@op$ == "combos") {
+		callsub S_ComboList, .@req;
+		end;
 	} else if (.@op$ == "sync") {
 		.@out$ = "ok|" + $@ICUI_era$ + "|" + Zeny;
 	} else if (.@op$ == "bag") {
@@ -98,6 +112,161 @@ OnRequest:
 	}
 	dispbottom "@@reply " + .@req + " 1/1 " + .@out$;
 	end;
+
+// S_Extras: cards other mods add (each era table lists the candidates as $@ICUI_x*).
+// One joins the collection once its item exists and a loaded monster drops it, so a
+// mod that is off, or a boss card whose boss is not on the server, stays out. Run once
+// per load, at the first login or request, after every script's OnInit has added its drops.
+S_Extras:
+	if ($@ICUI_xdone || getstrlen($@ICUI_era$) == 0)
+		return;
+	$@ICUI_xdone = 1;
+	deletearray $@ICUI_xon;
+	if ($@ICUI_xcount < 1 || !callfunc("F_ModSetting", "item-collection-ui", "other_mods", 1))
+		return;
+	freeloop(1);
+	for (.@x = 0; .@x < $@ICUI_xcount; .@x++) {
+		.@id = $@ICUI_xid[.@x];
+		if (getitemname(.@id) == "null")
+			continue;
+		deletearray .@mobs$;
+		explode(.@mobs$, $@ICUI_xmobs$[.@x], ",");
+		.@drops = 0;
+		for (.@i = 0; .@i < getarraysize(.@mobs$) && !.@drops; .@i++) {
+			.@mob = atoi(.@mobs$[.@i]);
+			if (.@mob < 1 || getmonsterinfo(.@mob, MOB_LV) < 0 || !getmobdrops(.@mob))
+				continue;
+			for (.@d = 0; .@d < $@MobDrop_count; .@d++) {
+				if ($@MobDrop_item[.@d] == .@id) {
+					.@drops = 1;
+					break;
+				}
+			}
+		}
+		if (!.@drops)
+			continue;
+		$@ICUI_tier[.@id] = $@ICUI_xtier[.@x];
+		$@ICUI_cat[.@id] = $@ICUI_xcat[.@x];
+		$@ICUI_mobs$[.@id] = $@ICUI_xmobs$[.@x];
+		$@ICUI_xon[getarraysize($@ICUI_xon)] = .@id;
+	}
+	$@ICUI_total = $@ICUI_base + getarraysize($@ICUI_xon);
+	freeloop(0);
+	return;
+
+// S_ExtraList(request): the cards S_Extras let in, 20 to a reply part.
+S_ExtraList:
+	.@req = getarg(0);
+	.@n = getarraysize($@ICUI_xon);
+	.@parts = max(1, (.@n + 19) / 20);
+	for (.@p = 0; .@p < .@parts; .@p++) {
+		.@line$ = "";
+		for (.@i = .@p * 20; .@i < .@n && .@i < (.@p + 1) * 20; .@i++)
+			.@line$ += $@ICUI_xon[.@i] + ",";
+		dispbottom "@@reply " + .@req + " " + (.@p + 1) + "/" + .@parts + " " + (.@p ? "" : "ok|") + .@line$;
+	}
+	return;
+
+// S_Combos: keeps each combo F_ICUI_Combo collected that is sound, and logs why any other is skipped.
+S_Combos:
+	deletearray $@ICUI_cids;
+	deletearray $@ICUI_cname$;
+	deletearray $@ICUI_ccards$;
+	deletearray $@ICUI_cscript$;
+	deletearray $@ICUI_cgives$;
+	deletearray $@ICUI_ctext$;
+	for (.@k = 0; .@k < getarraysize(.bonus$); .@k++)
+		.@key$[.@k] = strtolower(replacestr(.bonus$[.@k], " ", ""));
+	freeloop(1);
+	for (.@p = 0; .@p < $@ICUI_pn; .@p++) {
+		.@c = $@ICUI_pid[.@p];
+		.@name$ = $@ICUI_pname$[.@p];
+		.@script$ = $@ICUI_pscript$[.@p];
+		.@text$ = $@ICUI_ptext$[.@p];
+		.@why$ = "";
+		// | and ~ split the window's reply, so names and texts can't hold them.
+		if (.@c < 1)
+			.@why$ = "its id must be 1 or more";
+		else if (getstrlen($@ICUI_cname$[.@c]))
+			.@why$ = "id " + .@c + " is already " + $@ICUI_cname$[.@c];
+		else if (getstrlen(.@name$) < 1 || getstrlen(.@name$) > 40 || getstrlen(.@text$) > 150)
+			.@why$ = "its name must be 1 to 40 characters and its text at most 150";
+		else if (replacestr(.@name$ + .@text$, "|", "") != .@name$ + .@text$ || replacestr(.@name$ + .@text$, "~", "") != .@name$ + .@text$)
+			.@why$ = "its name or text has a | or ~";
+		else if (getstrlen(.@script$) > 440)
+			.@why$ = "its bonus script is over 440 characters";
+		deletearray .@ids$;
+		explode(.@ids$, $@ICUI_pcards$[.@p], ",");
+		.@cards$ = "";
+		for (.@i = 0; .@i < getarraysize(.@ids$) && .@why$ == ""; .@i++) {
+			.@id = atoi(.@ids$[.@i]);
+			if (.@id < 1 || getitemname(.@id) == "null")
+				.@why$ = "card " + .@ids$[.@i] + " is not an item on this server";
+			.@cards$ += (.@i ? "," : "") + .@id;
+		}
+		if (.@why$ == "" && .@cards$ == "")
+			.@why$ = "it lists no cards";
+		// Plain lines like "bonus bLuk,5;" that name a known bonus are added into the window's totals.
+		.@gives$ = "";
+		.@plain = 1;
+		deletearray .@st$;
+		explode(.@st$, strtolower(replacestr(.@script$, " ", "")), ";");
+		for (.@s = 0; .@s < getarraysize(.@st$) && .@plain; .@s++) {
+			if (.@st$[.@s] == "")
+				continue;
+			deletearray .@w$;
+			explode(.@w$, .@st$[.@s], ",");
+			.@last = getarraysize(.@w$) - 1;
+			.@v = atoi(.@w$[.@last]);
+			.@plain = 0;
+			if (.@last < 1 || .@v + "" != .@w$[.@last])
+				break;
+			deletearray .@w$[.@last], 1;
+			.@want$ = implode(.@w$, ",");
+			for (.@k = 0; .@k < getarraysize(.@key$); .@k++) {
+				if (.@key$[.@k] == .@want$) {
+					.@gives$ += .@k + ":" + .@v + ",";
+					.@plain = 1;
+					break;
+				}
+			}
+		}
+		if (!.@plain)
+			.@gives$ = "";
+		if (.@why$ == "" && !.@plain && .@text$ == "")
+			.@why$ = "its bonus is not plain bonus lines, so give it a text to show";
+		if (.@why$ != "") {
+			debugmes "Item Collection UI: combo '" + .@name$ + "' skipped: " + .@why$ + ".";
+			continue;
+		}
+		$@ICUI_cids[getarraysize($@ICUI_cids)] = .@c;
+		$@ICUI_cname$[.@c] = .@name$;
+		$@ICUI_ccards$[.@c] = .@cards$;
+		$@ICUI_cscript$[.@c] = .@script$;
+		$@ICUI_cgives$[.@c] = .@gives$;
+		$@ICUI_ctext$[.@c] = .@text$;
+	}
+	freeloop(0);
+	deletearray $@ICUI_pid;
+	deletearray $@ICUI_pname$;
+	deletearray $@ICUI_pcards$;
+	deletearray $@ICUI_pscript$;
+	deletearray $@ICUI_ptext$;
+	$@ICUI_pn = 0;
+	debugmes "Item Collection UI: " + getarraysize($@ICUI_cids) + " combos ready.";
+	return;
+
+// S_ComboList(request): every combo, one reply part each.
+S_ComboList:
+	.@req = getarg(0);
+	.@n = getarraysize($@ICUI_cids);
+	if (!.@n)
+		dispbottom "@@reply " + .@req + " 1/1 ok|";
+	for (.@i = 0; .@i < .@n; .@i++) {
+		.@c = $@ICUI_cids[.@i];
+		dispbottom "@@reply " + .@req + " " + (.@i + 1) + "/" + .@n + " " + (.@i ? "" : "ok|") + .@c + "~" + $@ICUI_cname$[.@c] + "~" + $@ICUI_ccards$[.@c] + "~" + $@ICUI_cgives$[.@c] + "~" + $@ICUI_ctext$[.@c] + "|";
+	}
+	return;
 
 // S_Where(request, card): each monster that drops the card, one reply part each.
 S_Where:
@@ -233,29 +402,29 @@ S_Move:
 // S_Activate(combo) -> reply text
 S_Activate:
 	.@c = getarg(0);
-	if (.@c < 1 || .@c >= getarraysize(.comboCards$))
+	if (.@c < 1 || getstrlen($@ICUI_ccards$[.@c]) == 0)
 		return "err|That is not a combo.";
 	if (!callsub(S_ComboMet, .@c))
 		return "err|Deposit all the required cards first.";
 	.@path$ = "client.a." + .@c;
 	if (modstore_get("account", .@path$, 0))
-		return "err|" + .comboName$[.@c] + " is already active.";
+		return "err|" + $@ICUI_cname$[.@c] + " is already active.";
 	if (!modstore_set("account", .@path$, 1))
 		return "err|The collection could not be saved.";
 	callsub S_Apply;
-	return "ok|" + .comboName$[.@c] + " is now active.";
+	return "ok|" + $@ICUI_cname$[.@c] + " is now active.";
 
 // S_ComboMet(combo) -> 1 when the account has deposited enough of every card
 S_ComboMet:
-	explode(.@ids$, .comboCards$[getarg(0)], ",");
+	explode(.@ids$, $@ICUI_ccards$[getarg(0)], ",");
 	.@want = max(1, callfunc("F_ModSetting", "item-collection-ui", "combo_need", 3));
 	for (.@i = 0; .@i < getarraysize(.@ids$); .@i++) {
 		.@id = atoi(.@ids$[.@i]);
 		.@tier = $@ICUI_tier[.@id];
 		if (.@tier < 1)
-			return 0;
+			return;
 		if (modstore_get("account", "client.c." + .@id, 0) < min(.@want, callsub(S_Need, .@tier)))
-			return 0;
+			return;
 	}
 	return 1;
 
@@ -299,19 +468,26 @@ S_Apply:
 				.@t[atoi(.@pair$[0])] += atoi(.@pair$[1]);
 			}
 		}
-		for (.@c = 1; .@c < getarraysize(.comboCards$); .@c++) {
-			if (!modstore_get("account", "client.a." + .@c, 0) || !callsub(S_ComboMet, .@c))
-				continue;
-			deletearray .@gives$;
-			explode(.@gives$, .comboGives$[.@c], ",");
-			for (.@g = 0; .@g < getarraysize(.@gives$); .@g++) {
-				deletearray .@pair$;
-				explode(.@pair$, .@gives$[.@g], ":");
-				.@t[atoi(.@pair$[0])] += atoi(.@pair$[1]);
-			}
-		}
 		freeloop(0);
 	}
+	// Combos: the script is added the first time one turns on, and @icui_c<id> switches it.
+	.@on = callfunc("F_ModSetting", "item-collection-ui", "bonuses", 1);
+	freeloop(1);
+	for (.@i = 0; .@i < getarraysize($@ICUI_cids); .@i++) {
+		.@c = $@ICUI_cids[.@i];
+		.@want = .@on && modstore_get("account", "client.a." + .@c, 0) && callsub(S_ComboMet, .@c);
+		if (.@want == getd("@icui_c" + .@c))
+			continue;
+		setd "@icui_c" + .@c, .@want;
+		.@recalc = 1;
+		if (.@want && !getd("@icui_s" + .@c)) {
+			setd "@icui_s" + .@c, 1;
+			bonus_script "{ if (@icui_c" + .@c + ") { " + $@ICUI_cscript$[.@c] + " } }", 2000000, 520;
+		}
+	}
+	freeloop(0);
+	if (.@recalc)
+		recalculatestat;
 	.@s$ = "";
 	for (.@j = 0; .@j < getarraysize(.bonus$); .@j++) {
 		.@d = .@t[.@j] - @icui_t[.@j];
@@ -322,5 +498,18 @@ S_Apply:
 	}
 	if (.@s$ != "")
 		bonus_script "{" + .@s$ + "}", 2000000, 2568;
+	return;
+}
+
+// F_ICUI_Combo(id, "name", "card ids", "bonus script"{, "text"}): adds a combo to the
+// Item Collection window. Call it from an OnICUICombos label; see npc/item-collection-combos.txt.
+function	script	F_ICUI_Combo	{
+	.@n = $@ICUI_pn;
+	$@ICUI_pn++;
+	$@ICUI_pid[.@n] = getarg(0);
+	$@ICUI_pname$[.@n] = getarg(1);
+	$@ICUI_pcards$[.@n] = getarg(2);
+	$@ICUI_pscript$[.@n] = getarg(3);
+	$@ICUI_ptext$[.@n] = getarg(4, "");
 	return;
 }

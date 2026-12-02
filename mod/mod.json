@@ -1,6 +1,6 @@
 {
   "name": "item-collection-ui",
-  "version": "1.5.0",
+  "version": "1.7.0",
   "author": "DaggerHashimoto",
   "description": "A card collection window for your whole account. Deposit cards to complete them, activate themed combo sets, and every character on the account earns small permanent bonuses. Shows each card's real art, in a soft album-style window. Open it with the card icon in the Basic Info menu or @collection. Renewal and pre-renewal.",
   "requires": {
@@ -72,6 +72,13 @@
       "default": false,
       "label": "Let the collection store extra copies",
       "description": "Deposit above a card's limit, up to 9,999, so the collection can be your card storage. Bonuses stay as long as a card has its limit. Fees still apply."
+    },
+    {
+      "key": "other_mods",
+      "type": "boolean",
+      "default": true,
+      "label": "Include cards from other mods",
+      "description": "Cards that supported mods add, such as Renewal World Cards, join the collection while that mod is on. They count toward milestones."
     },
     {
       "key": "show_support",
