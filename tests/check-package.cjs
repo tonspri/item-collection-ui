@@ -109,6 +109,11 @@ function eraTable(folder) {
         assert(/^OnICUICombos:/m.test(combosFile));
         assert(code.includes('bonus_script "{ if (@icui_c" + .@c + ") { " + $@ICUI_cscript$[.@c] + " } }", 2000000, 520;'));
         assert(/if \(\.@recalc\)\s*recalculatestat;/.test(code));
+        // A label used as a value must never end in a bare return: rAthena then stops the script (v1.7.1 fix).
+        for (const [, label] of code.matchAll(/callsub\((S_\w+)/g)) {
+            const body = code.slice(code.search(new RegExp(`^${label}:`, 'm'))).split(/\n(?=S_\w+:|\})/)[0];
+            assert(!/\breturn;/.test(body), `${label} is used as a value but has a bare return`);
+        }
     });
 
     await check("bonus script: the largest possible total fits rAthena's 512 characters", () => {

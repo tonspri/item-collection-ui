@@ -1,3 +1,6 @@
+# v1.7.1
+- Fixed: Withdraw Set, or any withdrawal, that took an active combo below what it needs made the server stop answering ("Withdrew 0 cards"). The cards did reach your bag. Deposits and logging in with such a combo were affected too.
+
 # v1.7.0
 - Combos are all in one file, `npc/item-collection-combos.txt`, one line each. The window asks the server for them, so nothing else needs to match.
 - A combo's bonus is a full bonus script, like an item's, so it can use any bonus or check a job. A text line says what it does.

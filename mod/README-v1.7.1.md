@@ -1,4 +1,4 @@
-# Item Collection UI v1.7.0
+# Item Collection UI v1.7.1
 
 A card collection window for your whole account. Deposit cards to complete them, activate themed combo sets, and every character on the account earns small permanent bonuses. Shows each card's real art, in a soft album-style window. Open it with the card icon in the Basic Info menu or @collection. Renewal and pre-renewal.
 

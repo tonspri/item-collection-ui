@@ -1,4 +1,4 @@
-//===== Item Collection UI v1.7.0 ==========================================
+//===== Item Collection UI v1.7.1 ==========================================
 //= Server side of the Item Collection window (client/index.js).
 //= The collection is account-wide: deposited cards are kept in the mod
 //= store's account scope under client.c.<card id>, which the window reads.
@@ -421,10 +421,11 @@ S_ComboMet:
 	for (.@i = 0; .@i < getarraysize(.@ids$); .@i++) {
 		.@id = atoi(.@ids$[.@i]);
 		.@tier = $@ICUI_tier[.@id];
+		// return 0, never a bare return: rAthena hands back an empty value, and using it ends the script.
 		if (.@tier < 1)
-			return;
+			return 0;
 		if (modstore_get("account", "client.c." + .@id, 0) < min(.@want, callsub(S_Need, .@tier)))
-			return;
+			return 0;
 	}
 	return 1;
 

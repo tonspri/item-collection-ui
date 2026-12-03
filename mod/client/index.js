@@ -1,4 +1,4 @@
-// Item Collection UI v1.7.0: an account-wide card collection window.
+// Item Collection UI v1.7.1: an account-wide card collection window.
 // Cards and rules ship beside this file (cards-re.json, cards-pre.json,
 // rules.json); what the account has deposited is read from the mod store
 // (client.c.<card id>), and every change goes through npc/item-collection.txt.
