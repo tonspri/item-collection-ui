@@ -1,4 +1,4 @@
-// Item Collection UI v1.7.1: an account-wide card collection window.
+// Item Collection UI v1.8.0: an account-wide card collection window.
 // Cards and rules ship beside this file (cards-re.json, cards-pre.json,
 // rules.json); what the account has deposited is read from the mod store
 // (client.c.<card id>), and every change goes through npc/item-collection.txt.
@@ -163,6 +163,8 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 .status.active { color: #8a5a12; background: rgba(238, 176, 68, .32); }
 .members { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .members .tile { cursor: inherit; }
+/* Rows out of view are not laid out: 200 sets hold 1000 pictures. The padding keeps tile glows from being cut off. */
+.members { content-visibility: auto; contain-intrinsic-size: auto 130px; padding: 4px; margin: -4px; }
 .need { display: flex; align-items: center; justify-content: space-between; gap: 6px; width: 100%; padding: 3px 8px; border: 0; border-radius: 8px; background: none; cursor: pointer; font-size: 11px; text-align: left; transition: background .14s ease; }
 .need:hover { background: #e8effd; }
 .need span:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -264,6 +266,15 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 .options .size select { min-width: 0; }
 .rarity .from { color: #2f8a7a; font-weight: 600; }
 
+.ghead { flex: none; display: flex; justify-content: space-between; gap: 8px; padding: 2px 9px; border-radius: 8px; font-size: 11px; font-weight: 600; background: linear-gradient(90deg, rgba(120, 150, 235, .28), transparent); }
+.ghead span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ghead b { flex: none; color: var(--soft); font-weight: 600; }
+.filters .gtype { flex: 0 1 auto; min-width: 0; max-width: 150px; height: 22px; }
+.root.hint { position: fixed; z-index: 8999; height: auto; max-width: 260px; gap: 2px; padding: 6px 10px; border-color: var(--gold); background: #fffdf6; overflow-wrap: anywhere; pointer-events: none; animation: fade .15s ease; }
+.hint b { color: var(--blue-deep); }
+.hint div { display: flex; justify-content: space-between; gap: 12px; font-size: 11px; }
+.hint i { flex: none; font-style: normal; font-weight: 600; color: #8a5a12; }
+
 @keyframes fade { from { opacity: 0; transform: translateY(3px); } }
 @keyframes rise { from { opacity: 0; transform: translateX(-6px); } }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -313,8 +324,18 @@ export function comboState(combo, byId, counts, active, need, comboNeed) {
     return !met ? 'incomplete' : active[combo.id] ? 'active' : 'ready';
 }
 
+/** The cards milestones and tallies count: all but those no monster drops. */
+export const counted = cards => cards.filter(card => !card.rare);
+
+/** The cards a monster drops that are not complete yet, as [{ card, have, full }]. */
+export function neededFrom(cards, counts, need, mobId) {
+    return cards.filter(card => card.mobs?.includes(mobId) && (counts[card.id] || 0) < need[card.tier])
+        .map(card => ({ card, have: counts[card.id] || 0, full: need[card.tier] }));
+}
+
 /** How many cards are complete, and the milestones that reaches. */
-export function milestonesReached(cards, counts, need, rules) {
+export function milestonesReached(all, counts, need, rules) {
+    const cards = counted(all);
     const done = cards.filter(card => (counts[card.id] || 0) >= need[card.tier]).length;
     return (rules.milestones || []).filter(goal => cards.length && done * 100 >= goal.pct * cards.length);
 }
@@ -356,10 +377,14 @@ export function parseBag(text) {
 /** An 'extras' reply as card ids. */
 export const parseIds = text => String(text).split(',').map(Number).filter(id => Number.isSafeInteger(id) && id > 0);
 
-/** A 'combos' reply's fields, one per combo: id~name~cards~gives~text. Gives are the plain bonus lines, as [kind, value]. */
+/** An 'extras' reply: <id>, or <id>:1 for a card no monster drops. */
+export const parseExtras = text => String(text).split(',').map(part => part.split(':'))
+    .map(([id, rare]) => ({ id: Number(id), rare: rare === '1' })).filter(({ id }) => Number.isSafeInteger(id) && id > 0);
+
+/** A 'combos' reply's fields, one per combo: id~name~cards~gives~text~group. Gives are the plain bonus lines, as [kind, value]. */
 export const parseCombos = (fields, kinds) => fields.filter(Boolean).map(field => {
-    const [id, name, cards, gives, text] = field.split('~');
-    return { id: Number(id), name, cards: parseIds(cards), gives: String(gives || '').split(',').filter(Boolean).map(pair => pair.split(':').map(Number)).filter(([kind]) => kinds[kind]), text: text || '' };
+    const [id, name, cards, gives, text, group] = field.split('~');
+    return { id: Number(id), name, cards: parseIds(cards), gives: String(gives || '').split(',').filter(Boolean).map(pair => pair.split(':').map(Number)).filter(([kind]) => kinds[kind]), text: text || '', group: group || '' };
 });
 
 /** What a bulk deposit can take: each card in the bag that still needs copies, and how many. */
@@ -554,6 +579,7 @@ export default function init(parameters, api) {
     let counts = {};
     let active = {};
     let comboFilter = 'all';
+    let comboGroup = null;
     let pickedCombo = null;
     let zeny = 0;
     let tab = 'cards';
@@ -565,7 +591,7 @@ export default function init(parameters, api) {
     let loading = null;
     let notice = null;
     // Per player, so they need no restart. Missing or unreadable means the default.
-    const SHOW = [['fees', 'Show fees'], ['itemId', 'Show item ID'], ['bag', 'Show bag count'], ['alerts', 'Tell me when I get a needed card']];
+    const SHOW = [['fees', 'Show fees'], ['itemId', 'Show item ID'], ['bag', 'Show bag count'], ['alerts', 'Tell me when I get a needed card'], ['hint', 'Show needed cards when I target a monster']];
     let shown$ = {};
     try { shown$ = { ...(api.preferences?.get('display', {}) || {}) }; } catch {}
     const showing = key => shown$[key] !== false;
@@ -709,8 +735,8 @@ export default function init(parameters, api) {
             ask('combos'),
         ]);
         // Other mods' cards: only those the server found dropping (S_Extras).
-        const extraOn = new Set(extraReply.ok ? parseIds(extraReply.fields.join('|')) : []);
-        const list = [...base, ...extra.filter(card => extraOn.has(card.id))];
+        const extraOn = new Map((extraReply.ok ? parseExtras(extraReply.fields.join('|')) : []).map(({ id, rare }) => [id, rare]));
+        const list = [...base, ...extra.filter(card => extraOn.has(card.id)).map(card => ({ ...card, rare: extraOn.get(card.id) }))];
         // The client's own item names first: they match what the player sees in game.
         cards = list.map(card => {
             const item = api.items.get(card.id);
@@ -729,20 +755,21 @@ export default function init(parameters, api) {
     }
 
     function renderHead(bump = false) {
-        const done = cards.filter(card => stateOf(card) === 'done').length;
+        const all = counted(cards);
+        const done = all.filter(card => stateOf(card) === 'done').length;
         const count = $('.count b');
         count.textContent = done;
         count.classList.toggle('bump', false);
         if (bump) { void count.offsetWidth; count.classList.add('bump'); }
-        $('.count .all').textContent = cards.length;
-        $('.bar i').style.width = cards.length ? `${(100 * done / cards.length).toFixed(1)}%` : '0';
+        $('.count .all').textContent = all.length;
+        $('.bar i').style.width = all.length ? `${(100 * done / all.length).toFixed(1)}%` : '0';
         const bar = $('.bar');
         bar.querySelectorAll('u').forEach(mark => mark.remove());
         if (bonusesOn) for (const goal of rules.milestones || []) {
             const mark = document.createElement('u');
             mark.style.left = `${goal.pct}%`;
             mark.title = `${goal.pct}%: ${goalText(goal)}`;
-            mark.classList.toggle('got', done * 100 >= goal.pct * cards.length);
+            mark.classList.toggle('got', done * 100 >= goal.pct * all.length);
             bar.append(mark);
         }
         $('.zeny').textContent = commas(zeny);
@@ -757,7 +784,7 @@ export default function init(parameters, api) {
     function renderRail() {
         const keys = Object.keys(rules.categoryLabels).filter(key => cards.some(card => card.category === key));
         const tally = key => {
-            const group = cards.filter(card => key === 'all' || card.category === key);
+            const group = counted(cards).filter(card => key === 'all' || card.category === key);
             return `${group.filter(card => stateOf(card) === 'done').length}/${group.length}`;
         };
         const ready = (rules.combos || []).filter(combo => stateOfCombo(combo) === 'ready').length;
@@ -767,7 +794,13 @@ export default function init(parameters, api) {
             <button class="nav${tab === 'totals' ? ' on' : ''}" data-tab="totals">Bonuses</button>
             ${tab === 'cards' ? `<hr>${['all', ...keys].map(key => `<button class="chip${slot === key ? ' on' : ''}" data-slot="${key}"><span>${key === 'all' ? 'All slots' : escape(slotLabel(key))}</span><small>${tally(key)}</small></button>`).join('')}` : ''}`;
         if (!bonusesOn) rail.querySelectorAll('[data-tab="combos"], [data-tab="totals"]').forEach(b => b.remove());
-        rail.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', async () => { tab = b.dataset.tab; notice = null; render(); await refreshBagMarks(); }));
+        rail.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', async () => {
+            if (b.dataset.tab !== tab) { clearTimeout(typing); input.value = ''; query = ''; clear.hidden = true; }
+            tab = b.dataset.tab;
+            notice = null;
+            render();
+            await refreshBagMarks();
+        }));
         rail.querySelectorAll('[data-slot]').forEach(b => b.addEventListener('click', () => { slot = b.dataset.slot; renderRail(); renderGrid(); }));
     }
 
@@ -855,6 +888,7 @@ export default function init(parameters, api) {
             <div class="info${detailView === 'collect' ? '' : ' finding'}">
             <div class="art" data-zoom title="Click to enlarge"><img alt=""></div>
             <div class="rarity"><b>${gems}</b> ${rarity} · ${escape(slotLabel(card.category))}${card.from ? ` · <span class="from" title="Added by another mod">${escape(card.from)}</span>` : ''}</div>
+            ${card.rare ? '<div class="quiet">No monster drops this card, so it does not count for milestones.</div>' : ''}
             <div class="prog ${n >= full ? 'done' : ''}"><i style="width:${percent(n, full)}"></i><span>${n} / ${full} deposited</span></div>
             ${sub ? `<div class="sub">${sub}</div>` : ''}
             <div class="views">${VIEWS.map(([key, label]) => `<button class="pill${detailView === key ? ' on' : ''}" data-view="${key}">${label}</button>`).join('')}</div>
@@ -934,6 +968,7 @@ export default function init(parameters, api) {
         menu.querySelectorAll('[data-show]').forEach(box => box.addEventListener('change', () => {
             shown$[box.dataset.show] = box.checked;
             saveShown();
+            if (!showing('hint')) hideHint();
             if (tab === 'cards') renderDetail();
         }));
         $('.root').append(menu);
@@ -1159,12 +1194,32 @@ export default function init(parameters, api) {
     }
 
     function renderCombos() {
+        // In the server's order, ungrouped sets last.
+        const groups = [...new Set(rules.combos.map(combo => combo.group))].sort((a, b) => !a - !b);
+        const grouped = groups.some(Boolean);
+        const groupName = group => group || 'Other sets';
+        const q = query.toLowerCase();
+        const hit = combo => !q || [combo.name, combo.group, comboText(combo), ...setCards(combo).map(card => card.name)].some(text => text.toLowerCase().includes(q));
         left.innerHTML = `<div class="filters">${[['all', 'All'], ['incomplete', 'Incomplete'], ['ready', 'Ready'], ['active', 'Active']]
-            .map(([key, label]) => `<button class="pill${comboFilter === key ? ' on' : ''}" data-filter="${key}">${label}</button>`).join('')}<span class="shown"></span></div><div class="combos"></div>`;
-        const shown = rules.combos.filter(combo => comboFilter === 'all' || stateOfCombo(combo) === comboFilter);
+            .map(([key, label]) => `<button class="pill${comboFilter === key ? ' on' : ''}" data-filter="${key}">${label}</button>`).join('')}${groups.length > 1
+            ? `<select class="stype gtype" title="Which group to show" aria-label="Which group to show"><option value="">All groups</option>${groups.map((group, i) => `<option value="${i}"${comboGroup === group ? ' selected' : ''}>${escape(groupName(group))}</option>`).join('')}</select>` : ''}<span class="shown"></span></div><div class="combos"></div>`;
+        const shown = rules.combos.filter(combo => (comboFilter === 'all' || stateOfCombo(combo) === comboFilter)
+            && (comboGroup === null || combo.group === comboGroup) && hit(combo));
         left.querySelector('.shown').textContent = `${shown.length} set${shown.length === 1 ? '' : 's'}`;
         const list = left.querySelector('.combos');
-        list.innerHTML = shown.length ? shown.map(comboRow).join('') : '<div class="empty">No combos match this filter.</div>';
+        const section = group => {
+            const rows = shown.filter(combo => combo.group === group);
+            if (!rows.length) return '';
+            const all = rules.combos.filter(combo => combo.group === group);
+            return `<div class="ghead"><span>${escape(groupName(group))}</span><b title="Active sets">${all.filter(combo => stateOfCombo(combo) === 'active').length} / ${all.length}</b></div>${rows.map(comboRow).join('')}`;
+        };
+        list.innerHTML = shown.length ? (grouped ? groups.map(section) : shown.map(comboRow)).join('')
+            : `<div class="empty">No combos match${query ? ` "${escape(query)}"` : ' this filter'}.</div>`;
+        left.querySelector('.gtype')?.addEventListener('change', event => {
+            comboGroup = event.target.value === '' ? null : groups[Number(event.target.value)];
+            renderCombos();
+            left.querySelector('.gtype').focus();
+        });
         left.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => { comboFilter = b.dataset.filter; renderCombos(); }));
         list.addEventListener('click', event => {
             const row = event.target.closest('.combo');
@@ -1256,22 +1311,32 @@ export default function init(parameters, api) {
         const rows = rules.kinds.map((kind, i) => bonusesOn && total[i] ? `<div class="row" style="animation-delay:${i * 35}ms"><span>${escape(kind.label)}</span><b>+${commas(total[i])}</b></div>` : '').join('');
         // A combo whose bonus is a custom script can't be added into the rows above, so it gets its own line.
         const custom = bonusesOn ? rules.combos.filter(combo => !combo.gives.length && stateOfCombo(combo) === 'active').map(combo => `<div class="row"><span>${escape(combo.text)}</span><b>${escape(combo.name)}</b></div>`).join('') : '';
-        const finishedCards = cards.filter(card => stateOf(card) === 'done').length;
+        const all = counted(cards);
+        const finishedCards = all.filter(card => stateOf(card) === 'done').length;
         const goals = (rules.milestones || []).map(goal => {
-            const target = Math.ceil(goal.pct * cards.length / 100);
+            const target = Math.ceil(goal.pct * all.length / 100);
             const got = finishedCards >= target;
             return `<div class="row mile${got ? ' got' : ''}"><span><strong>${goal.pct}%</strong> ${escape(goalText(goal))}</span><b>${got ? 'Reached' : `${commas(finishedCards)} / ${commas(target)}`}</b></div>`;
         }).join('');
         left.innerHTML = `<div class="totals"><h4>Active collection bonuses</h4>${rows + custom || `<div class="empty">${bonusesOn ? 'Complete a card to earn its bonus.' : 'Collection bonuses are off in Settings.'}</div>`}<h4>Collection milestones</h4>${goals}</div>`;
-        const keys = Object.keys(rules.categoryLabels).filter(key => cards.some(card => card.category === key));
+        const keys = Object.keys(rules.categoryLabels).filter(key => all.some(card => card.category === key));
         right.innerHTML = `<div class="side"><h4>Completed by slot</h4>${keys.map(key => {
-            const group = cards.filter(card => card.category === key);
+            const group = all.filter(card => card.category === key);
             return `<div class="line"><span>${escape(slotLabel(key))}</span><span>${group.filter(card => stateOf(card) === 'done').length} / ${group.length}</span></div>`;
         }).join('')}<div class="line"><span>Combos active</span><span>${(rules.combos || []).filter(combo => stateOfCombo(combo) === 'active').length} / ${(rules.combos || []).length}</span></div><br>Every character on this account gets these bonuses.</div>`;
     }
 
+    // The one search box serves the card list and the combo list.
+    function syncSearch() {
+        const combos = tab === 'combos';
+        $('.head .stype').hidden = combos;
+        input.placeholder = combos ? 'Search combos' : SEARCH_HINT[searchBy];
+        input.setAttribute('aria-label', combos ? 'Search combos' : 'Search cards');
+    }
+
     function render() {
         if (!rules) return;
+        syncSearch();
         renderHead();
         renderRail();
         if (tab === 'totals') { renderTotals(); return; }
@@ -1334,6 +1399,7 @@ export default function init(parameters, api) {
         query = text.trim();
         clear.hidden = !input.value;
         if (!rules) return;
+        if (tab === 'combos') { renderCombos(); return; }
         if (tab !== 'cards') { tab = 'cards'; render(); return; }
         renderGrid();
     }
@@ -1363,10 +1429,7 @@ export default function init(parameters, api) {
     const alertTimers = new Map();
     const watched = new WeakSet();
     async function cardObtained(id) {
-        if (!rules) {
-            loading ||= load().finally(() => { loading = null; });
-            try { await loading; } catch { return; }
-        }
+        if (!rules) await refresh();
         if (!byId.has(id)) return;
         if (win.isOpen()) await refreshBagMarks();
         if (showing('alerts') && Date.now() >= quietUntil) await ask(`alert ${id}`);
@@ -1394,8 +1457,57 @@ export default function init(parameters, api) {
     let launcher = null;
     const menus = new Set();
     const showLauncher = () => launcher?.classList.toggle('ingame', inGame && !menus.size);
+    // A small note by the pointer when the targeted monster drops a card still needed.
+    const pointer = { x: innerWidth / 2, y: innerHeight / 3 };
+    const trackPointer = event => { pointer.x = event.clientX; pointer.y = event.clientY; };
+    let hintHost = null;
+    let hintTimer = 0;
+    let hintLoad = null;
+    let lastTarget = null;
+    function hideHint() {
+        clearTimeout(hintTimer);
+        hintHost?.remove();
+        hintHost = null;
+    }
+    async function showHint(target) {
+        // One load for all targets: nothing is asked of the server per monster.
+        if (!rules) await (hintLoad ||= refresh());
+        if (!rules || target.id !== lastTarget || !inGame || !showing('hint')) return;
+        const needed = neededFrom(cards, counts, need, Number(target.class));
+        if (!needed.length) return;
+        hideHint();
+        hintHost = document.createElement('div');
+        hintHost.className = 'icui-hint';
+        hintHost.style.pointerEvents = 'none';
+        const root = hintHost.attachShadow({ mode: 'open' });
+        root.innerHTML = `<style>${SIZED_STYLE}</style><div class="root glass hint" role="status"><b>${escape(target.name || '')}</b>${needed.map(({ card, have, full }) => `<div><span>${escape(card.name)}</span><i>${have} / ${full}</i></div>`).join('')}</div>`;
+        const box = root.querySelector('.hint');
+        box.style.setProperty('--ts', String(SIZES.text[sizeOf('text')]));
+        document.body.append(hintHost);
+        const { width, height } = box.getBoundingClientRect();
+        box.style.left = `${Math.max(4, Math.min(pointer.x + 18, innerWidth - width - 4))}px`;
+        box.style.top = `${Math.max(4, Math.min(pointer.y + 18, innerHeight - height - 4))}px`;
+        hintTimer = setTimeout(hideHint, 4000);
+    }
+    const targetPoll = setInterval(() => {
+        if (!inGame || !showing('hint')) return;
+        let target;
+        try { target = api.snapshot?.()?.target; } catch { return; }
+        if (!target?.id || target.id === lastTarget) return;
+        lastTarget = target.id;
+        hideHint();
+        showHint(target);
+    }, 300);
+    addEventListener('pointermove', trackPointer, true);
+    api.cleanup(() => {
+        clearInterval(targetPoll);
+        removeEventListener('pointermove', trackPointer, true);
+        lastTarget = null;
+        hideHint();
+    });
+
     api.on('map:enter', () => { inGame = true; showLauncher(); }, { replay: true });
-    api.on('map:leave', () => { inGame = false; showLauncher(); if (win.isOpen()) win.hide(); });
+    api.on('map:leave', () => { inGame = false; lastTarget = null; hideHint(); showLauncher(); if (win.isOpen()) win.hide(); });
     api.on('server:event', ({ command, text }) => { if (command === 'icui' && text === 'open' && inGame) open(); });
 
     // Our icon among the Basic Info window's menu icons. There is no API for this

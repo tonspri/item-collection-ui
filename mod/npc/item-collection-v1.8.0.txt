@@ -1,4 +1,4 @@
-//===== Item Collection UI v1.7.1 ==========================================
+//===== Item Collection UI v1.8.0 ==========================================
 //= Server side of the Item Collection window (client/index.js).
 //= The collection is account-wide: deposited cards are kept in the mod
 //= store's account scope under client.c.<card id>, which the window reads.
@@ -14,17 +14,18 @@
 //=   @icui <n> bagall            -> ok|<card>:<amount>,...
 //=   @icui <n> depm <card>:<amt>,...  -> ok|<zeny>|<refused>|<card>:<deposited>,...
 //=   @icui <n> wdm <card>:<amt>,...   -> the same, withdrawing
-//=   @icui <n> extras            -> ok|<card>,... the other mods' cards in this collection
-//=   @icui <n> combos            -> ok|<id>~<name>~<cards>~<plain gives>~<text>|...
+//=   @icui <n> extras            -> ok|<card>,<card>:1,... added cards; :1 = no monster drops it
+//=   @icui <n> combos            -> ok|<id>~<name>~<cards>~<plain gives>~<text>~<group>|...
 //= Rates are the server's own, read live (1 = 0.01%). where, bagall, wdm, depm, extras and combos can be
-//= long, so their answers come in several @@reply parts.
+//= long, so their answers come in several @@reply parts. A combos part may end inside a combo.
 //= Anything refused answers err|<message>. Level 0, so every check is here.
 //=
 //= Combos only look at what is deposited and use nothing up. Activating sets
 //= client.a.<combo>; its bonus counts while that is set and the cards are there.
 //= Combos are listed in npc/item-collection-combos.txt, and any script can add
-//= more from an OnICUICombos label with F_ICUI_Combo (below). Each combo's bonus
-//= is its own bonus_script, added once per login and switched by @icui_c<id>.
+//= more from an OnICUICombos label with F_ICUI_Combo (below); F_ICUI_Header
+//= groups the ones that follow it in the same script. Combo bonuses share
+//= bonus_scripts, each added once per login and switched by @icui_c<id>.
 //=
 //= Bonuses: one bonus_script per change, holding only the difference from
 //= what this character already has. Flags 8 (gone at logout) + 512 (other
@@ -47,6 +48,7 @@ OnInit:
 	setarray .mileGives$[0], "8:1,9:1,10:1,11:1,12:1,13:1", "18:2,19:2", "8:1,9:1,10:1,11:1,12:1,13:1,0:10,1:10", "18:3,19:3", "8:2,9:2,10:2,11:2,12:2,13:2,0:20,1:20";
 	// Every script with an OnICUICombos label adds its combos now, then S_Combos checks them.
 	$@ICUI_pn = 0;
+	$@ICUI_hnpc$ = "";
 	donpcevent "::OnICUICombos";
 	callsub S_Combos;
 	end;
@@ -113,20 +115,28 @@ OnRequest:
 	dispbottom "@@reply " + .@req + " 1/1 " + .@out$;
 	end;
 
-// S_Extras: cards other mods add (each era table lists the candidates as $@ICUI_x*).
-// One joins the collection once its item exists and a loaded monster drops it, so a
-// mod that is off, or a boss card whose boss is not on the server, stays out. Run once
-// per load, at the first login or request, after every script's OnInit has added its drops.
+// S_Extras: cards added beyond the era's own list (each era table lists the candidates as $@ICUI_x*).
+// Source 1 (another mod's card) joins once a loaded monster drops it, so a mod that is off,
+// or a boss card whose boss is not on the server, stays out. Source 2 (newer kRO card) also
+// joins with no drop, as rare, if all_cards is on or a combo uses it. Run once per load, at
+// the first login or request, after every script's OnInit has added its drops.
 S_Extras:
 	if ($@ICUI_xdone || getstrlen($@ICUI_era$) == 0)
 		return;
 	$@ICUI_xdone = 1;
 	deletearray $@ICUI_xon;
-	if ($@ICUI_xcount < 1 || !callfunc("F_ModSetting", "item-collection-ui", "other_mods", 1))
+	deletearray $@ICUI_rare;
+	if ($@ICUI_xcount < 1)
 		return;
+	.@others = callfunc("F_ModSetting", "item-collection-ui", "other_mods", 1);
+	.@all = callfunc("F_ModSetting", "item-collection-ui", "all_cards", 0);
+	.@rare = 0;
 	freeloop(1);
 	for (.@x = 0; .@x < $@ICUI_xcount; .@x++) {
 		.@id = $@ICUI_xid[.@x];
+		.@src = $@ICUI_xsrc[.@x];
+		if (.@src != 2 && !.@others)
+			continue;
 		if (getitemname(.@id) == "null")
 			continue;
 		deletearray .@mobs$;
@@ -143,14 +153,20 @@ S_Extras:
 				}
 			}
 		}
-		if (!.@drops)
-			continue;
+		if (!.@drops) {
+			if (.@src != 2)
+				continue;
+			if (!.@all && !$@ICUI_cuse[.@id])
+				continue;
+			$@ICUI_rare[.@id] = 1;
+			.@rare++;
+		}
 		$@ICUI_tier[.@id] = $@ICUI_xtier[.@x];
 		$@ICUI_cat[.@id] = $@ICUI_xcat[.@x];
 		$@ICUI_mobs$[.@id] = $@ICUI_xmobs$[.@x];
 		$@ICUI_xon[getarraysize($@ICUI_xon)] = .@id;
 	}
-	$@ICUI_total = $@ICUI_base + getarraysize($@ICUI_xon);
+	$@ICUI_total = $@ICUI_base + getarraysize($@ICUI_xon) - .@rare;
 	freeloop(0);
 	return;
 
@@ -161,8 +177,10 @@ S_ExtraList:
 	.@parts = max(1, (.@n + 19) / 20);
 	for (.@p = 0; .@p < .@parts; .@p++) {
 		.@line$ = "";
-		for (.@i = .@p * 20; .@i < .@n && .@i < (.@p + 1) * 20; .@i++)
-			.@line$ += $@ICUI_xon[.@i] + ",";
+		for (.@i = .@p * 20; .@i < .@n && .@i < (.@p + 1) * 20; .@i++) {
+			.@id = $@ICUI_xon[.@i];
+			.@line$ += .@id + ($@ICUI_rare[.@id] ? ":1" : "") + ",";
+		}
 		dispbottom "@@reply " + .@req + " " + (.@p + 1) + "/" + .@parts + " " + (.@p ? "" : "ok|") + .@line$;
 	}
 	return;
@@ -175,6 +193,8 @@ S_Combos:
 	deletearray $@ICUI_cscript$;
 	deletearray $@ICUI_cgives$;
 	deletearray $@ICUI_ctext$;
+	deletearray $@ICUI_cgroup$;
+	deletearray $@ICUI_cuse;
 	for (.@k = 0; .@k < getarraysize(.bonus$); .@k++)
 		.@key$[.@k] = strtolower(replacestr(.bonus$[.@k], " ", ""));
 	freeloop(1);
@@ -217,9 +237,11 @@ S_Combos:
 			deletearray .@w$;
 			explode(.@w$, .@st$[.@s], ",");
 			.@last = getarraysize(.@w$) - 1;
-			.@v = atoi(.@w$[.@last]);
 			.@plain = 0;
-			if (.@last < 1 || .@v + "" != .@w$[.@last])
+			if (.@last < 1)	// On its own: an index of -1 ends the script.
+				break;
+			.@v = atoi(.@w$[.@last]);
+			if (.@v + "" != .@w$[.@last])
 				break;
 			deletearray .@w$[.@last], 1;
 			.@want$ = implode(.@w$, ",");
@@ -245,6 +267,9 @@ S_Combos:
 		$@ICUI_cscript$[.@c] = .@script$;
 		$@ICUI_cgives$[.@c] = .@gives$;
 		$@ICUI_ctext$[.@c] = .@text$;
+		$@ICUI_cgroup$[.@c] = $@ICUI_pgroup$[.@p];
+		for (.@i = 0; .@i < getarraysize(.@ids$); .@i++)
+			$@ICUI_cuse[atoi(.@ids$[.@i])] = 1;
 	}
 	freeloop(0);
 	deletearray $@ICUI_pid;
@@ -252,20 +277,40 @@ S_Combos:
 	deletearray $@ICUI_pcards$;
 	deletearray $@ICUI_pscript$;
 	deletearray $@ICUI_ptext$;
+	deletearray $@ICUI_pgroup$;
 	$@ICUI_pn = 0;
+	$@ICUI_hnpc$ = "";
+	$@ICUI_hname$ = "";
 	debugmes "Item Collection UI: " + getarraysize($@ICUI_cids) + " combos ready.";
 	return;
 
-// S_ComboList(request): every combo, one reply part each.
+// S_ComboList(request): every combo, packed into reply parts.
 S_ComboList:
 	.@req = getarg(0);
-	.@n = getarraysize($@ICUI_cids);
-	if (!.@n)
-		dispbottom "@@reply " + .@req + " 1/1 ok|";
-	for (.@i = 0; .@i < .@n; .@i++) {
+	// rAthena cuts a chat line at 255: the whole line stays within 230, "@@reply <req> 999/999 " included.
+	.@max = 230 - getstrlen("@@reply " + .@req + " 999/999 ");
+	.@p = 0;
+	.@parts$[0] = "ok|";
+	freeloop(1);
+	for (.@i = 0; .@i < getarraysize($@ICUI_cids); .@i++) {
 		.@c = $@ICUI_cids[.@i];
-		dispbottom "@@reply " + .@req + " " + (.@i + 1) + "/" + .@n + " " + (.@i ? "" : "ok|") + .@c + "~" + $@ICUI_cname$[.@c] + "~" + $@ICUI_ccards$[.@c] + "~" + $@ICUI_cgives$[.@c] + "~" + $@ICUI_ctext$[.@c] + "|";
+		.@s$ = .@c + "~" + $@ICUI_cname$[.@c] + "~" + $@ICUI_ccards$[.@c] + "~" + $@ICUI_cgives$[.@c] + "~" + $@ICUI_ctext$[.@c] + "~" + $@ICUI_cgroup$[.@c] + "|";
+		if (getstrlen(.@parts$[.@p]) + getstrlen(.@s$) > .@max && getstrlen(.@s$) <= .@max)
+			.@p++;
+		.@parts$[.@p] += .@s$;
+		while (getstrlen(.@parts$[.@p]) > .@max) {
+			.@cut = .@max;
+			// Not inside a UTF-8 character, and no space at a part's edge where it could be trimmed.
+			while (.@cut > 1 && (charat(.@parts$[.@p], .@cut) > "~" || charat(.@parts$[.@p], .@cut) == " " || charat(.@parts$[.@p], .@cut - 1) == " "))
+				.@cut--;
+			.@parts$[.@p + 1] = substr(.@parts$[.@p], .@cut, getstrlen(.@parts$[.@p]) - 1);
+			.@parts$[.@p] = substr(.@parts$[.@p], 0, .@cut - 1);
+			.@p++;
+		}
 	}
+	for (.@i = 0; .@i <= .@p; .@i++)
+		dispbottom "@@reply " + .@req + " " + (.@i + 1) + "/" + (.@p + 1) + " " + .@parts$[.@i];
+	freeloop(0);
 	return;
 
 // S_Where(request, card): each monster that drops the card, one reply part each.
@@ -367,8 +412,10 @@ S_Move:
 		.@n = min(.@n, .@cap - .@have, .@bag);
 		// Dividing first, so a large amount can't overflow the multiplication.
 		.@fee = callfunc("F_ModSetting", "item-collection-ui", "deposit_fee", 1000);
-		if (.@fee && Zeny / .@fee < .@n)
-			return "err|Depositing " + .@n + " needs " + callfunc("F_InsertComma", .@fee) + " Zeny each.";
+		if (.@fee) {	// Not &&: rAthena runs both sides of it, and a fee of 0 would divide by zero.
+			if (Zeny / .@fee < .@n)
+				return "err|Depositing " + .@n + " needs " + callfunc("F_InsertComma", .@fee) + " Zeny each.";
+		}
 		.@cost = .@n * .@fee;
 		delitem .@id, .@n;
 		if (!modstore_set("account", .@path$, .@have + .@n)) {
@@ -383,8 +430,10 @@ S_Move:
 			return "err|No " + .@name$ + " is deposited.";
 		.@n = min(.@n, .@have);
 		.@fee = callfunc("F_ModSetting", "item-collection-ui", "withdraw_fee", 10000);
-		if (.@fee && Zeny / .@fee < .@n)
-			return "err|Withdrawing " + .@n + " needs " + callfunc("F_InsertComma", .@fee) + " Zeny each.";
+		if (.@fee) {	// Not &&: rAthena runs both sides of it, and a fee of 0 would divide by zero.
+			if (Zeny / .@fee < .@n)
+				return "err|Withdrawing " + .@n + " needs " + callfunc("F_InsertComma", .@fee) + " Zeny each.";
+		}
 		.@cost = .@n * .@fee;
 		if (!checkweight(.@id, .@n))
 			return "err|You cannot carry " + .@n + " more " + .@name$ + ".";
@@ -451,7 +500,9 @@ S_Apply:
 				continue;
 			if (modstore_get("account", "client.c." + .@id, 0) < .@need[.@tier])
 				continue;
-			.@done++;
+			// A card no monster drops gives its bonus but is not a milestone card.
+			if (!$@ICUI_rare[.@id])
+				.@done++;
 			.@c = $@ICUI_cat[.@id];
 			.@t[.kindA[.@c]] += .valueA[.@c] * .@tier;
 			if (.kindB[.@c] >= 0)
@@ -471,8 +522,10 @@ S_Apply:
 		}
 		freeloop(0);
 	}
-	// Combos: the script is added the first time one turns on, and @icui_c<id> switches it.
+	// Combos: added the first time one turns on, several to a bonus_script (rAthena limits how many
+	// a character can hold), and @icui_c<id> switches each.
 	.@on = callfunc("F_ModSetting", "item-collection-ui", "bonuses", 1);
+	.@pack$ = "";
 	freeloop(1);
 	for (.@i = 0; .@i < getarraysize($@ICUI_cids); .@i++) {
 		.@c = $@ICUI_cids[.@i];
@@ -483,10 +536,18 @@ S_Apply:
 		.@recalc = 1;
 		if (.@want && !getd("@icui_s" + .@c)) {
 			setd "@icui_s" + .@c, 1;
-			bonus_script "{ if (@icui_c" + .@c + ") { " + $@ICUI_cscript$[.@c] + " } }", 2000000, 520;
+			.@one$ = "if (@icui_c" + .@c + ") { " + $@ICUI_cscript$[.@c] + " } ";
+			// 496 keeps the whole string, braces included, under 500.
+			if (.@pack$ != "" && getstrlen(.@pack$) + getstrlen(.@one$) > 496) {
+				bonus_script "{ " + .@pack$ + "}", 2000000, 520;
+				.@pack$ = "";
+			}
+			.@pack$ += .@one$;
 		}
 	}
 	freeloop(0);
+	if (.@pack$ != "")
+		bonus_script "{ " + .@pack$ + "}", 2000000, 520;
 	if (.@recalc)
 		recalculatestat;
 	.@s$ = "";
@@ -502,6 +563,18 @@ S_Apply:
 	return;
 }
 
+// F_ICUI_Header("name"): groups the combos the same script adds after it; "" ends the group.
+function	script	F_ICUI_Header	{
+	.@name$ = getarg(0);
+	if (getstrlen(.@name$) > 40 || replacestr(.@name$, "|", "") != .@name$ || replacestr(.@name$, "~", "") != .@name$) {
+		debugmes "Item Collection UI: header '" + .@name$ + "' ignored: it must be at most 40 characters with no | or ~.";
+		.@name$ = "";
+	}
+	$@ICUI_hnpc$ = strnpcinfo(3);
+	$@ICUI_hname$ = .@name$;
+	return;
+}
+
 // F_ICUI_Combo(id, "name", "card ids", "bonus script"{, "text"}): adds a combo to the
 // Item Collection window. Call it from an OnICUICombos label; see npc/item-collection-combos.txt.
 function	script	F_ICUI_Combo	{
@@ -512,5 +585,10 @@ function	script	F_ICUI_Combo	{
 	$@ICUI_pcards$[.@n] = getarg(2);
 	$@ICUI_pscript$[.@n] = getarg(3);
 	$@ICUI_ptext$[.@n] = getarg(4, "");
+	// strnpcinfo(3) is the calling script's name here, so a header never carries to another script.
+	.@group$ = "";
+	if ($@ICUI_hnpc$ == strnpcinfo(3))
+		.@group$ = $@ICUI_hname$;
+	$@ICUI_pgroup$[.@n] = .@group$;
 	return;
 }

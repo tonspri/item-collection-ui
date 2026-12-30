@@ -24,7 +24,7 @@ function npcArray(name) {
 
 // npc/item-collection-combos.txt: one F_ICUI_Combo line per combo.
 const combosFile = read('npc/item-collection-combos.txt');
-const combos = [...combosFile.matchAll(/^\tcallfunc "F_ICUI_Combo", (\d+), "([^"]*)", "([^"]*)", "([^"]*)"(?:, "([^"]*)")?;/gm)]
+const combos = [...combosFile.matchAll(/^\t+callfunc "F_ICUI_Combo", (\d+), "([^"]*)", "([^"]*)", "([^"]*)"(?:, "([^"]*)")?;/gm)]
     .map(m => ({ id: Number(m[1]), name: m[2], cards: m[3].split(',').map(Number), script: m[4], text: m[5] || '' }));
 
 function eraTable(folder) {
@@ -107,7 +107,11 @@ function eraTable(folder) {
         assert(/donpcevent "::OnICUICombos";\s*callsub S_Combos;/.test(code));
         assert(/^function\tscript\tF_ICUI_Combo\t\{/m.test(npc));
         assert(/^OnICUICombos:/m.test(combosFile));
-        assert(code.includes('bonus_script "{ if (@icui_c" + .@c + ") { " + $@ICUI_cscript$[.@c] + " } }", 2000000, 520;'));
+        assert(code.includes('"if (@icui_c" + .@c + ") { " + $@ICUI_cscript$[.@c] + " } "') && code.includes('bonus_script "{ " + .@pack$ + "}", 2000000, 520;'));
+        assert(/^function\tscript\tF_ICUI_Header\t\{/m.test(npc));
+        for (const key of ['stock_combos', 'skill_combos']) assert(combosFile.includes('"' + key + '", 1)') && manifest.settings.some(x => x.key === key && x.default === true), key);
+        // rAthena runs both sides of && and ||, so neither can guard a division (v1.7.2 fix).
+        for (const line of code.split('\n')) assert(!/(&&|\|\|).*\/ ?\.@fee/.test(line), line.trim());
         assert(/if \(\.@recalc\)\s*recalculatestat;/.test(code));
         // A label used as a value must never end in a bare return: rAthena then stops the script (v1.7.1 fix).
         for (const [, label] of code.matchAll(/callsub\((S_\w+)/g)) {
@@ -136,6 +140,15 @@ function eraTable(folder) {
                 assert.equal(row.tier, rules.tierMultiplier[c.tier]);
                 assert.equal(keys[row.cat], c.category);
             }
+        }
+    });
+
+    await check('extra cards: the window and the server list the same candidates, none already in the base list', () => {
+        for (const [folder, era] of [['renewal', 're'], ['pre-renewal', 'pre']]) {
+            const ids = [...eraTable(folder).text.matchAll(/\$@ICUI_xid\[\d+\] = (\d+);/g)].map(m => Number(m[1]));
+            assert.deepEqual(ids, json('client/cards-' + era + '-extra.json').map(c => c.id), folder);
+            const base = new Set(json('client/cards-' + era + '.json').map(c => c.id));
+            assert(new Set(ids).size === ids.length && !ids.some(id => base.has(id)), folder);
         }
     });
 
@@ -224,11 +237,14 @@ function eraTable(folder) {
         const parts = plugin.bulkBatches(many);
         assert.equal(parts.length, 3);
         for (const part of parts) assert(`depm ${part}`.length <= 180, 'under the 200 character request cap');
-        assert.deepEqual(plugin.parseCombos(['1~A~4001,4002~8:5,13:3,~', '1000~Pack Mule~4031~~Max weight +100', '7~B~4001~99:1,~', ''], rules.kinds), [
-            { id: 1, name: 'A', cards: [4001, 4002], gives: [[8, 5], [13, 3]], text: '' },
-            { id: 1000, name: 'Pack Mule', cards: [4031], gives: [], text: 'Max weight +100' },
-            { id: 7, name: 'B', cards: [4001], gives: [], text: '' },
+        assert.deepEqual(plugin.parseCombos(['1~A~4001,4002~8:5,13:3,~~', '1000~Pack Mule~4031~~Max weight +100~Field Zones', '7~B~4001~99:1,~', ''], rules.kinds), [
+            { id: 1, name: 'A', cards: [4001, 4002], gives: [[8, 5], [13, 3]], text: '', group: '' },
+            { id: 1000, name: 'Pack Mule', cards: [4031], gives: [], text: 'Max weight +100', group: 'Field Zones' },
+            { id: 7, name: 'B', cards: [4001], gives: [], text: '', group: '' },
         ], 'an unknown bonus number is dropped');
+        assert.deepEqual(plugin.parseExtras('4005:1,300017,'), [{ id: 4005, rare: true }, { id: 300017, rare: false }]);
+        assert.equal(plugin.milestonesReached([...four, { id: 9, tier: 'normal', category: 'x', rare: true }], { 1: 1, 2: 1 }, needs, goalRules).length, 1, 'a card nothing drops does not move the goals');
+        assert.deepEqual(plugin.neededFrom([{ id: 1, tier: 'normal', mobs: [1002] }, { id: 2, tier: 'mvp', mobs: [1002] }, { id: 3, tier: 'normal' }], { 2: 1 }, need, 1002).map(x => x.card.id), [1]);
         const byId = new Map([[1, { id: 1, tier: 'normal' }], [2, { id: 2, tier: 'mvp' }]]);
         const set = { id: 5, cards: [1, 2], gives: [[0, 4]] };
         assert.equal(plugin.comboState(set, byId, { 1: 2, 2: 1 }, {}, need, 3), 'incomplete');

@@ -1,4 +1,4 @@
-# Item Collection UI v1.7.1
+# Item Collection UI v1.8.0
 
 A card collection window for your whole account. Deposit cards to complete them, activate themed combo sets, and every character on the account earns small permanent bonuses. Shows each card's real art, in a soft album-style window. Open it with the card icon in the Basic Info menu or @collection. Renewal and pre-renewal.
 
@@ -31,7 +31,7 @@ Pick a card and open **Drops** to see which monsters drop it, with this server's
 Cards you carry that the collection can take glow green and show how many, and **In Bag** lists them. It updates when you open the window, change tabs or move cards. Click the card picture to see it full size. The gear button by the search box hides fees, the item ID and the bag count, and sets the window, text and card sizes.
 
 ## Combo Collections
-Open **Combos** to see 10 themed sets. Deposit 3 of each card in a set (an MVP card needs only 1), then click **Activate Bonus**. Combos use nothing up: your cards stay in your collection. If you withdraw a card and fall below what a set needs, its bonus pauses, and comes back when you deposit again. In a combo's panel, **Deposit from Bag** adds just what the set still needs, and **Withdraw Set** takes the set's cards back after showing you a list.
+Open **Combos** to see 12 themed sets, under the headers **Stat sets** and **Skill sets**. Deposit 3 of each card in a set (an MVP card needs only 1), then click **Activate Bonus**. Combos use nothing up: your cards stay in your collection. If you withdraw a card and fall below what a set needs, its bonus pauses, and comes back when you deposit again. In a combo's panel, **Deposit from Bag** adds just what the set still needs, and **Withdraw Set** takes the set's cards back after showing you a list.
 
 - **Poring Family:** Poring, Drops, Poporing, Marin, Metaling. LUK +5, Perfect Dodge +3.
 - **Field Critters:** Lunatic, Fabre, Pupa, Chonchon, Willow. VIT +3, Max HP % +3.
@@ -43,6 +43,14 @@ Open **Combos** to see 10 themed sets. Deposit 3 of each card in a set (an MVP c
 - **Fallen Knights:** Raydric, Khalitzburg, Abysmal Knight, Bloody Knight, Raydric Archer. VIT +5, Max HP % +5.
 - **Legends of Midgard:** Osiris, Doppelganger, Dracula, Moonlight Flower, Orc Hero. STR +2, AGI +2, VIT +2, INT +2, DEX +2, LUK +2, ASPD % +5.
 - **Night Terrors:** Deviruchi, Isis, Sohee, Bongun, Familiar. Damage to Demons % +5, Damage to Undead % +5.
+- **Field Medics:** Vitata, Smokie, Cookie, Chepet, Geographer. Skill: Heal Lv 1.
+- **Blink Walkers:** Creamy, Hunter Fly, Myst Case, Choco, Bapho Jr.. Skill: Teleport Lv 1.
+
+### Skill sets
+**Field Medics** lets you cast Heal Lv 1, and **Blink Walkers** Teleport Lv 1, while the set is active. Their monsters heal or teleport themselves.
+
+### Finding a set
+The search box on the Combos tab looks through set names, headers, card names and bonus text. Each header shows how many of its sets are active, and a dropdown shows one group at a time. Sets with no header are listed last, under **Other sets**.
 
 ## Milestones
 Complete a share of the era's cards for an extra bonus. Marks on the progress bar show each goal, and **Bonuses** lists them with your progress. Withdrawing below a goal pauses its bonus until you deposit again.
@@ -53,6 +61,9 @@ Complete a share of the era's cards for an extra bonus. Marks on the progress ba
 - **75%:** Max HP % +3, Max SP % +3
 - **100%:** STR +2, AGI +2, VIT +2, INT +2, DEX +2, LUK +2, ATK +20, MATK +20
 
+## Target hint
+When you target a monster that drops a card you still need, a small box by the pointer shows its name and your progress. Turn it off in the gear menu.
+
 ## Needed card alerts
 When you pick up a card the collection still needs, autoloot included, a chat line shows your progress and how many you carry. Turn it off in the gear menu.
 
@@ -61,6 +72,8 @@ These are in the app, under **Settings → Mods → Item Collection UI**. Click 
 - **Let the collection store extra copies:** deposit above a card's limit, up to 9,999. Off by default.
 - **Give collection bonuses**, fees, and copies needed for each card type and combo.
 - **Include cards from other mods:** on by default.
+- **Include the mod's own stat combos** and **Include the skill combos:** both on by default. Turn them off to run only your own sets.
+- **List newer cards no monster drops:** off by default. See Newer cards.
 - **Show the card icon** and **Show the Support the author button**.
 
 The gear button in the window has each player's own display choices, including **Size**: the window, the text and the cards, each Small, Normal, Large or Largest. A size larger than your screen fits the screen.
@@ -74,6 +87,8 @@ callfunc "F_ICUI_Combo", 1000, "Pack Mule", "4031,4161,4126,4166,4163", "bonus b
 
 That is an id, the name, the card ids, the bonus script, and the text the window shows. The script is any bonus script, like an item's, so it can check a job too: `if (BaseClass != JOB_MERCHANT) { bonus bMaxHP,300; }`. Leave the text out when the script is only plain lines like `bonus bLuk,5;` for bonuses the window lists; it then adds them into **Bonuses** itself.
 
+To put your own sets under a header, call `F_ICUI_Header` before them. It lasts until the next header in the same script, and a header can be up to 40 characters with no | or ~. A file that uses it needs v1.8.0 or later.
+
 Pick ids of 1000 or more for your own, and never reuse or renumber one: each account's activation is saved under its id. Restart the server after editing. The server log says how many combos loaded, and why any was skipped.
 
 Updating the mod replaces its folder. To keep your combos through updates, put them in your own script or mod instead, under an `OnICUICombos` label:
@@ -81,6 +96,7 @@ Updating the mod replaces its folder. To keep your combos through updates, put t
 ```
 -	script	MyCombos	-1,{
 OnICUICombos:
+	callfunc "F_ICUI_Header", "Field Zones";
 	callfunc "F_ICUI_Combo", 1000, "Pack Mule", "4031,4161,4126,4166,4163", "bonus bAddMaxWeight,1000;", "Max weight +100";
 	end;
 }
@@ -91,6 +107,9 @@ Depositing costs 1,000 Zeny per card and withdrawing costs 10,000 Zeny per card.
 
 ## Which cards count
 Every card a monster drops in the era you are playing: 449 in pre-renewal and 907 in renewal. Cards from supported mods join too, below.
+
+## Newer cards
+Renewal also knows 216 newer kRO cards. One joins the collection when a monster on your server drops it, or when a combo uses it. Turn on **List newer cards no monster drops** to list them all. A card nothing drops never counts toward milestones, though its own bonus works as usual. Some have no picture in your game data and show their item icon.
 
 ## Cards from other mods
 With **Renewal World Cards** on (pre-renewal), its 95 cards join the collection under their usual slots, marked Renewal World. Each appears once a monster on your server drops it, so a boss card needs its boss on the server too. They count toward milestones, so the goals grow with them. Turn **Include cards from other mods** off in Settings to leave them out. Anything already deposited stays saved.

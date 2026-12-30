@@ -25,13 +25,13 @@ Each release is built by this repository's workflow from the commit it names, af
 - **Milestones:** the goals are shares of the era's card count, which each era table sets as `$@ICUI_total`. The script adds them to the same `bonus_script` total, so a withdrawal below a goal removes its bonus.
 - **Needed card alerts:** the window reads the item ID from the client's item pickup popup and sends `alert <id>`. The script checks the card is on the list and still short of its limit before it writes a chat line.
 - **Settings:** the host chooses in the app, under Settings → Mods → Item Collection UI. That includes storing extra copies above a card's limit, which is off by default.
-- **Which cards:** every card a monster drops in that era's `mob_db`, from rAthena's tables. That is 449 in pre-renewal and 907 in renewal.
+- **Which cards:** every card a monster drops in that era's `mob_db`, from rAthena's tables. That is 449 in pre-renewal and 907 in renewal. Cards from supported mods join while that mod is on, and 216 newer kRO cards join renewal when a monster drops them or a combo uses them.
 - **Card art:** pictures are read from the player's own game files at run time. The mod ships only the file names, from the client's `num2cardillustnametable.txt`, and no card images.
 
 ## Known limits
 
 - The menu icon is added to the Basic Info window directly, because the client has no API for that menu. A client without that menu shows a small Cards button instead.
-- Cards added by other mods are not in the list.
+- Cards from mods the collection does not know are not in the list.
 - If the server crashes rather than shutting down normally, a character can have its bonus counted twice until its next logout.
 
 ## Support

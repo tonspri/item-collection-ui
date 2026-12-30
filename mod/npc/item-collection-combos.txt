@@ -8,6 +8,10 @@
 //= text:   what the window shows for the bonus. Leave it out when the script is only
 //=         plain lines like "bonus bLuk,5;" for bonuses the window lists; it then
 //=         adds them into Bonuses itself. Names and texts can't hold | or ~.
+//= header: callfunc "F_ICUI_Header", "<name>"; groups the combos added after it in the
+//=         same script, up to the next header (at most 40 characters, no | or ~).
+//=         Another script's combos never take it. Needs v1.8.0 or later.
+//= The mod's own sets are below. Host settings leave out the stat sets or the skill sets.
 //= Restart the server after editing; the server log says how many combos loaded
 //= and why any was skipped.
 //=
@@ -18,15 +22,23 @@
 	end;
 
 OnICUICombos:
-	callfunc "F_ICUI_Combo", 1, "Poring Family", "4001,4004,4033,4196,4341", "bonus bLuk,5; bonus bFlee2,3;"; // Poring, Drops, Poporing, Marin, Metaling
-	callfunc "F_ICUI_Combo", 2, "Field Critters", "4006,4002,4003,4009,4010", "bonus bVit,3; bonus bMaxHPrate,3;"; // Lunatic, Fabre, Pupa, Chonchon, Willow
-	callfunc "F_ICUI_Combo", 3, "Restless Dead", "4038,4025,4106,4110,4090", "bonus bInt,2; bonus bMaxSPrate,5;"; // Zombie, Skeleton, Mummy, Ghoul, Munak
-	callfunc "F_ICUI_Combo", 4, "Orc Warband", "4066,4071,4085,4256,4255", "bonus bStr,5; bonus bBaseAtk,15;"; // Orc Warrior, Orc Zombie, Orc Skeleton, Orc Archer, Orc Lady
-	callfunc "F_ICUI_Combo", 5, "Sky Hunters", "4015,4325,4056,4040,4019", "bonus bDex,5; bonus bLongAtkRate,5;"; // Condor, Harpy, Dustiness, Creamy, Hornet
-	callfunc "F_ICUI_Combo", 6, "Shadow Thieves", "4016,4020,4064,4042,4051", "bonus bAgi,5; bonus bCritical,5;"; // Thief Bug, Familiar, Zerom, Steel Chonchon, Yoyo
-	callfunc "F_ICUI_Combo", 7, "Arcane Circle", "4113,4190,4141,4171,4139", "bonus bInt,5; bonus bMatk,15;"; // Marionette, Wraith, Evil Druid, Dark Priest, Joker
-	callfunc "F_ICUI_Combo", 8, "Fallen Knights", "4133,4136,4140,4320,4187", "bonus bVit,5; bonus bMaxHPrate,5;"; // Raydric, Khalitzburg, Abysmal Knight, Bloody Knight, Raydric Archer
-	callfunc "F_ICUI_Combo", 9, "Legends of Midgard", "4144,4142,4134,4131,4143", "bonus bStr,2; bonus bAgi,2; bonus bVit,2; bonus bInt,2; bonus bDex,2; bonus bLuk,2; bonus bAspdRate,5;"; // Osiris, Doppelganger, Dracula, Moonlight Flower, Orc Hero
-	callfunc "F_ICUI_Combo", 10, "Night Terrors", "4122,4116,4100,4212,4020", "bonus2 bAddRace,RC_Demon,5; bonus2 bAddRace,RC_Undead,5;"; // Deviruchi, Isis, Sohee, Bongun, Familiar
+	if (callfunc("F_ModSetting", "item-collection-ui", "stock_combos", 1)) {
+		callfunc "F_ICUI_Header", "Stat sets";
+		callfunc "F_ICUI_Combo", 1, "Poring Family", "4001,4004,4033,4196,4341", "bonus bLuk,5; bonus bFlee2,3;"; // Poring, Drops, Poporing, Marin, Metaling
+		callfunc "F_ICUI_Combo", 2, "Field Critters", "4006,4002,4003,4009,4010", "bonus bVit,3; bonus bMaxHPrate,3;"; // Lunatic, Fabre, Pupa, Chonchon, Willow
+		callfunc "F_ICUI_Combo", 3, "Restless Dead", "4038,4025,4106,4110,4090", "bonus bInt,2; bonus bMaxSPrate,5;"; // Zombie, Skeleton, Mummy, Ghoul, Munak
+		callfunc "F_ICUI_Combo", 4, "Orc Warband", "4066,4071,4085,4256,4255", "bonus bStr,5; bonus bBaseAtk,15;"; // Orc Warrior, Orc Zombie, Orc Skeleton, Orc Archer, Orc Lady
+		callfunc "F_ICUI_Combo", 5, "Sky Hunters", "4015,4325,4056,4040,4019", "bonus bDex,5; bonus bLongAtkRate,5;"; // Condor, Harpy, Dustiness, Creamy, Hornet
+		callfunc "F_ICUI_Combo", 6, "Shadow Thieves", "4016,4020,4064,4042,4051", "bonus bAgi,5; bonus bCritical,5;"; // Thief Bug, Familiar, Zerom, Steel Chonchon, Yoyo
+		callfunc "F_ICUI_Combo", 7, "Arcane Circle", "4113,4190,4141,4171,4139", "bonus bInt,5; bonus bMatk,15;"; // Marionette, Wraith, Evil Druid, Dark Priest, Joker
+		callfunc "F_ICUI_Combo", 8, "Fallen Knights", "4133,4136,4140,4320,4187", "bonus bVit,5; bonus bMaxHPrate,5;"; // Raydric, Khalitzburg, Abysmal Knight, Bloody Knight, Raydric Archer
+		callfunc "F_ICUI_Combo", 9, "Legends of Midgard", "4144,4142,4134,4131,4143", "bonus bStr,2; bonus bAgi,2; bonus bVit,2; bonus bInt,2; bonus bDex,2; bonus bLuk,2; bonus bAspdRate,5;"; // Osiris, Doppelganger, Dracula, Moonlight Flower, Orc Hero
+		callfunc "F_ICUI_Combo", 10, "Night Terrors", "4122,4116,4100,4212,4020", "bonus2 bAddRace,RC_Demon,5; bonus2 bAddRace,RC_Undead,5;"; // Deviruchi, Isis, Sohee, Bongun, Familiar
+	}
+	if (callfunc("F_ModSetting", "item-collection-ui", "skill_combos", 1)) {
+		callfunc "F_ICUI_Header", "Skill sets";
+		callfunc "F_ICUI_Combo", 11, "Field Medics", "4053,4044,4293,4284,4280", "skill 28,1;", "Skill: Heal Lv 1"; // Vitata, Smokie, Cookie, Chepet, Geographer
+		callfunc "F_ICUI_Combo", 12, "Blink Walkers", "4040,4115,4206,4285,4129", "skill 26,1;", "Skill: Teleport Lv 1"; // Creamy, Hunter Fly, Myst Case, Choco, Bapho Jr.
+	}
 	end;
 }
