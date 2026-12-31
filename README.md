@@ -24,6 +24,7 @@ Each release is built by this repository's workflow from the commit it names, af
 - **Bulk deposit:** the window asks for the bag's cards with `bagall`, then sends at most 15 cards per `depm` request to stay under the client's request cap. The bonus changes once per request.
 - **Milestones:** the goals are shares of the era's card count, which each era table sets as `$@ICUI_total`. The script adds them to the same `bonus_script` total, so a withdrawal below a goal removes its bonus.
 - **Needed card alerts:** the window reads the item ID from the client's item pickup popup and sends `alert <id>`. The script checks the card is on the list and still short of its limit before it writes a chat line.
+- **Map card list:** the window sends `here` on arriving at a map and every 30 seconds. The script reads the monsters alive there and their live drops, and answers with the collectable cards.
 - **Settings:** the host chooses in the app, under Settings → Mods → Item Collection UI. That includes storing extra copies above a card's limit, which is off by default.
 - **Which cards:** every card a monster drops in that era's `mob_db`, from rAthena's tables. That is 449 in pre-renewal and 907 in renewal. Cards from supported mods join while that mod is on, and 216 newer kRO cards join renewal when a monster drops them or a combo uses them.
 - **Card art:** pictures are read from the player's own game files at run time. The mod ships only the file names, from the client's `num2cardillustnametable.txt`, and no card images.

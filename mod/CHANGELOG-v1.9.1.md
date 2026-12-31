@@ -1,3 +1,8 @@
+# v1.9.1
+- New: a list of the cards you still need on the map you are on. It opens by itself, folds into a small button, and can be dragged anywhere. Its x hides it, and the gear menu brings it back.
+- Removed: the box that appeared when you targeted a monster. The new list replaces it, with no clicking.
+- Collection data carries over.
+
 # v1.8.0
 - Combo headers: `F_ICUI_Header` groups combos, in your own files too. The Combos tab has a group filter and a search. A file that uses it needs v1.8.0 or later.
 - Two skill combos: Field Medics (Heal Lv 1) and Blink Walkers (Teleport Lv 1).

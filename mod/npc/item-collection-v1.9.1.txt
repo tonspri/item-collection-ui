@@ -15,8 +15,9 @@
 //=   @icui <n> depm <card>:<amt>,...  -> ok|<zeny>|<refused>|<card>:<deposited>,...
 //=   @icui <n> wdm <card>:<amt>,...   -> the same, withdrawing
 //=   @icui <n> extras            -> ok|<card>,<card>:1,... added cards; :1 = no monster drops it
+//=   @icui <n> here              -> ok|<map>|<card>:<mob>,... cards dropped by the monsters alive on this map
 //=   @icui <n> combos            -> ok|<id>~<name>~<cards>~<plain gives>~<text>~<group>|...
-//= Rates are the server's own, read live (1 = 0.01%). where, bagall, wdm, depm, extras and combos can be
+//= Rates are the server's own, read live (1 = 0.01%). where, here, bagall, wdm, depm, extras and combos can be
 //= long, so their answers come in several @@reply parts. A combos part may end inside a combo.
 //= Anything refused answers err|<message>. Level 0, so every check is here.
 //=
@@ -90,6 +91,9 @@ OnRequest:
 		.@out$ = callsub(S_Move, .@op$, atoi(.@atcmd_parameters$[2]), atoi(.@atcmd_parameters$[3]));
 	} else if (.@op$ == "where") {
 		callsub S_Where, .@req, atoi(.@atcmd_parameters$[2]);
+		end;
+	} else if (.@op$ == "here") {
+		callsub S_Here, .@req;
 		end;
 	} else if (.@op$ == "bagall") {
 		callsub S_BagAll, .@req;
@@ -341,6 +345,42 @@ S_Where:
 	}
 	for (.@i = 0; .@i < .@parts; .@i++)
 		dispbottom "@@reply " + .@req + " " + (.@i + 1) + "/" + .@parts + " " + (.@i ? "" : "ok|") + .@line$[.@i];
+	return;
+
+// S_Here(request): the collectable cards the monsters on this map drop, 14 pairs to a reply part.
+// Read from the server's own drops, so another mod's changes count. Summoned helpers are left out.
+S_Here:
+	.@req = getarg(0);
+	.@n = getmapunits(BL_MOB, strcharinfo(3), .@gid);
+	.@parts = 0;
+	.@inline = 0;
+	.@line$[0] = "";
+	freeloop(1);
+	for (.@i = 0; .@i < .@n; .@i++) {
+		deletearray .@u;
+		getunitdata .@gid[.@i], .@u;
+		.@mob = .@u[UMOB_CLASS];
+		if (.@u[UMOB_MASTERAID] > 0 || .@mob < 1 || .@seen[.@mob])
+			continue;
+		.@seen[.@mob] = 1;
+		if (!getmobdrops(.@mob))
+			continue;
+		for (.@d = 0; .@d < $@MobDrop_count; .@d++) {
+			if ($@ICUI_tier[$@MobDrop_item[.@d]] < 1 || $@MobDrop_rate[.@d] < 1)
+				continue;
+			if (.@inline == 14) {
+				.@parts++;
+				.@inline = 0;
+				.@line$[.@parts] = "";
+			}
+			.@line$[.@parts] += $@MobDrop_item[.@d] + ":" + .@mob + ",";
+			.@inline++;
+		}
+	}
+	freeloop(0);
+	.@parts++;
+	for (.@i = 0; .@i < .@parts; .@i++)
+		dispbottom "@@reply " + .@req + " " + (.@i + 1) + "/" + .@parts + " " + (.@i ? "" : "ok|" + strcharinfo(3) + "|") + .@line$[.@i];
 	return;
 
 // S_BagAll(request): every collectable card in this character's bag.

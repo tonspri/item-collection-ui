@@ -244,7 +244,7 @@ function eraTable(folder) {
         ], 'an unknown bonus number is dropped');
         assert.deepEqual(plugin.parseExtras('4005:1,300017,'), [{ id: 4005, rare: true }, { id: 300017, rare: false }]);
         assert.equal(plugin.milestonesReached([...four, { id: 9, tier: 'normal', category: 'x', rare: true }], { 1: 1, 2: 1 }, needs, goalRules).length, 1, 'a card nothing drops does not move the goals');
-        assert.deepEqual(plugin.neededFrom([{ id: 1, tier: 'normal', mobs: [1002] }, { id: 2, tier: 'mvp', mobs: [1002] }, { id: 3, tier: 'normal' }], { 2: 1 }, need, 1002).map(x => x.card.id), [1]);
+        assert.deepEqual(Object.values(plugin.splitMap([{ id: 1, tier: 'normal' }, { id: 2, tier: 'mvp' }, { id: 3, tier: 'mvp' }], { 2: 1 }, id => (id === 3 ? 1 : 0), need)).map(list => list.map(x => x.card.id)), [[1], [3], [2]], 'map list: still to find, ready to deposit, complete');
         const byId = new Map([[1, { id: 1, tier: 'normal' }], [2, { id: 2, tier: 'mvp' }]]);
         const set = { id: 5, cards: [1, 2], gives: [[0, 4]] };
         assert.equal(plugin.comboState(set, byId, { 1: 2, 2: 1 }, {}, need, 3), 'incomplete');

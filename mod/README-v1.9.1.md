@@ -1,4 +1,4 @@
-# Item Collection UI v1.8.0
+# Item Collection UI v1.9.1
 
 A card collection window for your whole account. Deposit cards to complete them, activate themed combo sets, and every character on the account earns small permanent bonuses. Shows each card's real art, in a soft album-style window. Open it with the card icon in the Basic Info menu or @collection. Renewal and pre-renewal.
 
@@ -61,8 +61,10 @@ Complete a share of the era's cards for an extra bonus. Marks on the progress ba
 - **75%:** Max HP % +3, Max SP % +3
 - **100%:** STR +2, AGI +2, VIT +2, INT +2, DEX +2, LUK +2, ATK +20, MATK +20
 
-## Target hint
-When you target a monster that drops a card you still need, a small box by the pointer shows its name and your progress. Turn it off in the gear menu.
+## Cards on this map
+On each map a small list shows the cards its monsters drop that you still need, with your progress. It reads the monsters alive on the map, so you don't click anything, and it looks again every 30 seconds for respawns and late bosses. A green +1 is a card in your bag that is not deposited yet. The monster you are fighting is highlighted.
+
+Click the title to fold the list into a small button, and again to open it. Drag it anywhere; it remembers its place. The **x** hides it; **Show the map card list on screen** in the gear menu brings it back. Only the title takes your mouse, so clicking the rest of the list still reaches the game.
 
 ## Needed card alerts
 When you pick up a card the collection still needs, autoloot included, a chat line shows your progress and how many you carry. Turn it off in the gear menu.

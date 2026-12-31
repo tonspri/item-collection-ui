@@ -270,10 +270,32 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 .ghead span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ghead b { flex: none; color: var(--soft); font-weight: 600; }
 .filters .gtype { flex: 0 1 auto; min-width: 0; max-width: 150px; height: 22px; }
-.root.hint { position: fixed; z-index: 8999; height: auto; max-width: 260px; gap: 2px; padding: 6px 10px; border-color: var(--gold); background: #fffdf6; overflow-wrap: anywhere; pointer-events: none; animation: fade .15s ease; }
-.hint b { color: var(--blue-deep); }
-.hint div { display: flex; justify-content: space-between; gap: 12px; font-size: 11px; }
-.hint i { flex: none; font-style: normal; font-weight: 600; color: #8a5a12; }
+.root.map { position: fixed; z-index: 45; display: block; width: calc(206px * var(--ts, 1)); height: auto; padding: 0; border-radius: 12px; background: rgba(255, 253, 246, .94); box-shadow: 0 2px 10px rgba(50, 60, 120, .35); pointer-events: none; animation: fade .2s ease; }
+.map.folded { width: auto; border-radius: 15px; }
+.map .grab { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 9px; border: 0; color: #fff; font-weight: 600; text-align: left; background: linear-gradient(90deg, var(--blue), #8f9cec); cursor: pointer; pointer-events: auto; touch-action: none; user-select: none; }
+.map .grab::before { content: ''; flex: none; width: 7px; height: 10px; background: radial-gradient(rgba(255, 255, 255, .9) 1px, transparent 1.3px) 0 0 / 3.5px 3.5px; }
+.map .grab span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.map.folded .grab { padding: 4px 24px 4px 11px; color: var(--ink); background: none; }
+.map.folded .grab::before { background-image: radial-gradient(var(--soft) 1px, transparent 1.3px); }
+.map.folded b { color: #8a5a12; }
+.map .grab { padding-right: 24px; }
+.map .x { position: absolute; top: 3px; right: 4px; padding: 0 5px; border: 0; color: #fff; font: inherit; font-weight: 600; background: none; cursor: pointer; pointer-events: auto; }
+.map.folded .x { color: var(--soft); }
+.map .sum { display: flex; justify-content: space-between; padding: 5px 10px 2px; color: var(--soft); font-size: 11px; }
+.map .sum b { color: #8a5a12; }
+.map .need1 { min-height: 34px; display: flex; align-items: center; gap: 7px; margin: 2px 5px; padding: 3px 5px; border-radius: 8px; }
+.map .need1.hot { background: #fff0c4; box-shadow: inset 0 0 0 1px var(--gold); }
+.map .art { flex: none; width: 21px; border-radius: 3px; }
+.map .need1 div:not(.art) { flex: 1; min-width: 0; }
+.map .need1 span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 600; font-size: 11px; }
+.map .meter { display: flex; height: 5px; margin-top: 3px; border-radius: 4px; background: rgba(120, 138, 205, .22); overflow: hidden; }
+.map .meter i { background: linear-gradient(90deg, #f6cf68, var(--gold)); }
+.map .meter i + i { background: #6fcf73; }
+.map .need1 em { flex: none; color: #2b7d4c; font-size: 10px; font-style: normal; font-weight: 600; }
+.map .need1 > b { flex: none; color: #8a5a12; }
+.map .fine { margin: 4px 10px 7px; padding-top: 4px; border-top: 1px solid var(--line); color: #2b7d4c; font-size: 11px; }
+.map .fine:empty { padding: 0; border: 0; }
+@container style(--ro-game-cursor: on) { .map * { cursor: none !important; } }
 
 @keyframes fade { from { opacity: 0; transform: translateY(3px); } }
 @keyframes rise { from { opacity: 0; transform: translateX(-6px); } }
@@ -327,11 +349,25 @@ export function comboState(combo, byId, counts, active, need, comboNeed) {
 /** The cards milestones and tallies count: all but those no monster drops. */
 export const counted = cards => cards.filter(card => !card.rare);
 
-/** The cards a monster drops that are not complete yet, as [{ card, have, full }]. */
-export function neededFrom(cards, counts, need, mobId) {
-    return cards.filter(card => card.mobs?.includes(mobId) && (counts[card.id] || 0) < need[card.tier])
-        .map(card => ({ card, have: counts[card.id] || 0, full: need[card.tier] }));
+/** A map's cards as { left, ready, done }: still to find, complete once the bag's copies go in, complete. */
+export function splitMap(cards, counts, bagOf, need) {
+    const out = { left: [], ready: [], done: [] };
+    for (const card of cards) {
+        const have = counts[card.id] || 0;
+        const full = need[card.tier];
+        const bag = bagOf(card.id);
+        out[have >= full ? 'done' : have + bag >= full ? 'ready' : 'left'].push({ card, have, bag, full });
+    }
+    return out;
 }
+
+/** The game's map name table (map.rsw#Name#) as a Map of map id to name. */
+export function parseMapNames(text) {
+    return new Map([...String(text).matchAll(/^\s*([^#\/\s]+)\.rsw#([^#\r\n]+)#/gim)].map(([, id, name]) => [id.toLowerCase(), name.trim()]));
+}
+let mapNames = null;
+const loadMapNames = () => (mapNames ||= fetch('/data/mapnametable.txt').then(r => (r.ok ? r.arrayBuffer() : new ArrayBuffer(0)))
+    .then(bytes => parseMapNames(new TextDecoder('euc-kr').decode(bytes))).catch(() => new Map()));
 
 /** How many cards are complete, and the milestones that reaches. */
 export function milestonesReached(all, counts, need, rules) {
@@ -591,7 +627,7 @@ export default function init(parameters, api) {
     let loading = null;
     let notice = null;
     // Per player, so they need no restart. Missing or unreadable means the default.
-    const SHOW = [['fees', 'Show fees'], ['itemId', 'Show item ID'], ['bag', 'Show bag count'], ['alerts', 'Tell me when I get a needed card'], ['hint', 'Show needed cards when I target a monster']];
+    const SHOW = [['fees', 'Show fees'], ['itemId', 'Show item ID'], ['bag', 'Show bag count'], ['alerts', 'Tell me when I get a needed card'], ['map', 'Show the map card list on screen']];
     let shown$ = {};
     try { shown$ = { ...(api.preferences?.get('display', {}) || {}) }; } catch {}
     const showing = key => shown$[key] !== false;
@@ -656,6 +692,16 @@ export default function init(parameters, api) {
         }
         return pictures.get(card.id);
     }
+    // For the map list: the browser reads the file itself. The client's own loader converts
+    // every picture on the game's thread, which was felt on each warp.
+    const ART = `/data/texture/${encodeURIComponent('\u00C0\u00AF\u00C0\u00FA\u00C0\u00CE\u00C5\u00CD\u00C6\u00E4\u00C0\u00CC\u00BD\u00BA')}/cardbmp/`;
+    function showArt(img, card) {
+        if (!card.art) { showPicture(img, card); return; }
+        img.decoding = 'async';
+        img.addEventListener('load', () => img.classList.add('ready'), { once: true });
+        img.addEventListener('error', () => showPicture(img, card), { once: true });
+        img.src = `${ART}${encodeURIComponent(card.art)}.bmp`;
+    }
     function showPicture(img, card) {
         picture(card).then(found => {
             if (!found) return;
@@ -698,6 +744,7 @@ export default function init(parameters, api) {
     async function readBag() {
         const reply = await ask('bagall');
         if (reply.ok) bagCards = new Map(parseBag(reply.fields.join('|')));
+        renderMap();
     }
     const bagOf = id => bagCards.get(id) || 0;
     const roomFor = card => (storeExtra ? STORE_CAP : needOf(card)) - countOf(card);
@@ -748,7 +795,8 @@ export default function init(parameters, api) {
     }
 
     function refresh() {
-        loading ||= load().then(render, error => {
+        // Drawing 900 tiles in a closed window froze the game on the first map.
+        loading ||= load().then(() => (win.isOpen() ? render() : renderMap()), error => {
             left.innerHTML = `<div class="empty">${escape(error.message || error)}</div>`;
         }).finally(() => { loading = null; });
         return loading;
@@ -773,6 +821,7 @@ export default function init(parameters, api) {
             bar.append(mark);
         }
         $('.zeny').textContent = commas(zeny);
+        renderMap();
     }
 
     const stateOfCombo = combo => comboState(combo, byId, counts, active, need, comboNeed);
@@ -958,6 +1007,7 @@ export default function init(parameters, api) {
             shown$.size = { ...(shown$.size || {}), [box.dataset.size]: box.value };
             saveShown();
             applySize();
+            renderMap();
         }));
         menu.querySelector('[data-default]').addEventListener('change', event => {
             shown$.defaultView = event.target.value;
@@ -968,7 +1018,7 @@ export default function init(parameters, api) {
         menu.querySelectorAll('[data-show]').forEach(box => box.addEventListener('change', () => {
             shown$[box.dataset.show] = box.checked;
             saveShown();
-            if (!showing('hint')) hideHint();
+            if (box.dataset.show === 'map') { renderMap(); scanMap(); }
             if (tab === 'cards') renderDetail();
         }));
         $('.root').append(menu);
@@ -1431,7 +1481,7 @@ export default function init(parameters, api) {
     async function cardObtained(id) {
         if (!rules) await refresh();
         if (!byId.has(id)) return;
-        if (win.isOpen()) await refreshBagMarks();
+        if (win.isOpen() || mapHost) await refreshBagMarks();
         if (showing('alerts') && Date.now() >= quietUntil) await ask(`alert ${id}`);
     }
     function watchObtain(component) {
@@ -1457,57 +1507,172 @@ export default function init(parameters, api) {
     let launcher = null;
     const menus = new Set();
     const showLauncher = () => launcher?.classList.toggle('ingame', inGame && !menus.size);
-    // A small note by the pointer when the targeted monster drops a card still needed.
-    const pointer = { x: innerWidth / 2, y: innerHeight / 3 };
-    const trackPointer = event => { pointer.x = event.clientX; pointer.y = event.clientY; };
-    let hintHost = null;
-    let hintTimer = 0;
-    let hintLoad = null;
-    let lastTarget = null;
-    function hideHint() {
-        clearTimeout(hintTimer);
-        hintHost?.remove();
-        hintHost = null;
+    // The cards this map's monsters drop that the collection still needs, pinned on the screen.
+    // The server lists them from the monsters alive, so nothing has to be clicked. Only the
+    // title takes the mouse: clicks on the rest reach the game.
+    let mapId = '';
+    let mapVisit = 0;
+    let mapTitle = '';
+    let mapHost = null;
+    let mapTimer = 0;
+    let mapHot = 0;
+    let mapHtml = '';
+    let mapDrops = new Map(); // card id -> the monsters here that drop it
+    const mapSeen = new Map(); // map id -> its mapDrops, so a map seen before shows at once
+    let mapStale = false; // mapDrops is from an earlier visit, until this visit's first answer
+    const mapOn = () => inGame && showing('map');
+    function hideMap() {
+        mapHost?.remove();
+        mapHost = null;
+        mapHtml = '';
     }
-    async function showHint(target) {
-        // One load for all targets: nothing is asked of the server per monster.
-        if (!rules) await (hintLoad ||= refresh());
-        if (!rules || target.id !== lastTarget || !inGame || !showing('hint')) return;
-        const needed = neededFrom(cards, counts, need, Number(target.class));
-        if (!needed.length) return;
-        hideHint();
-        hintHost = document.createElement('div');
-        hintHost.className = 'icui-hint';
-        hintHost.style.pointerEvents = 'none';
-        const root = hintHost.attachShadow({ mode: 'open' });
-        root.innerHTML = `<style>${SIZED_STYLE}</style><div class="root glass hint" role="status"><b>${escape(target.name || '')}</b>${needed.map(({ card, have, full }) => `<div><span>${escape(card.name)}</span><i>${have} / ${full}</i></div>`).join('')}</div>`;
-        const box = root.querySelector('.hint');
-        box.style.setProperty('--ts', String(SIZES.text[sizeOf('text')]));
-        document.body.append(hintHost);
+    function placeMap() {
+        const box = mapHost?.shadowRoot.querySelector('.map');
+        if (!box) return;
+        let at = shown$.mapAt;
+        if (!Number.isFinite(at?.right) || !Number.isFinite(at?.top)) {
+            // Below the minimap, or left of Falseworld's tracker when that is there.
+            const tracker = [...document.body.children].map(host => host.shadowRoot?.querySelector('.fw-tracker')).find(Boolean)?.getBoundingClientRect();
+            at = tracker?.width ? { right: innerWidth - tracker.left + 12, top: tracker.top } : { right: 12, top: 190 };
+        }
         const { width, height } = box.getBoundingClientRect();
-        box.style.left = `${Math.max(4, Math.min(pointer.x + 18, innerWidth - width - 4))}px`;
-        box.style.top = `${Math.max(4, Math.min(pointer.y + 18, innerHeight - height - 4))}px`;
-        hintTimer = setTimeout(hideHint, 4000);
+        box.style.right = `${Math.max(4, Math.min(at.right, innerWidth - width - 4))}px`;
+        box.style.top = `${Math.max(4, Math.min(at.top, innerHeight - height - 4))}px`;
     }
+    function renderMap() {
+        const here = mapOn() && rules ? cards.filter(card => mapDrops.has(card.id)) : [];
+        if (!here.length) { hideMap(); return; }
+        const { left: needed, ready, done } = splitMap(here, counts, bagOf, need);
+        const folded = shown$.mapFolded === true;
+        if (!mapHost) {
+            mapHost = document.createElement('div');
+            mapHost.className = 'icui-map';
+            mapHost.attachShadow({ mode: 'open' }).innerHTML = `<style>${SIZED_STYLE}</style><div class="root glass map"></div>`;
+            const box = mapHost.shadowRoot.querySelector('.map');
+            for (const type of ['pointerdown', 'mousedown', 'mouseup', 'click', 'dblclick', 'contextmenu']) box.addEventListener(type, event => event.stopPropagation());
+            box.addEventListener('mousedown', event => event.preventDefault()); // Keeps the keyboard with the game.
+            box.addEventListener('pointerdown', dragMap);
+            document.body.append(mapHost);
+        }
+        const box = mapHost.shadowRoot.querySelector('.map');
+        box.style.setProperty('--ts', String(SIZES.text[sizeOf('text')]));
+        box.classList.toggle('folded', folded);
+        const names = list => list.map(row => escape(row.card.name.replace(/ Card$/, ''))).join(', ');
+        const left = needed.length;
+        const short = left ? `<b>${left} card${left === 1 ? '' : 's'}</b> left here` : ready.length ? 'Ready to deposit' : '\u2713 All cards here complete';
+        const html = folded ? `<button class="grab" title="Show the list. Drag to move."><span>${short}</span>\u25be</button>`
+            : `<button class="grab" title="Fold the list. Drag to move."><span>${escape(mapTitle || mapId)}</span>\u2212</button>
+            <div class="sum"><span>Cards to find here</span><b>${left} left</b></div>
+            ${needed.slice(0, 12).map(({ card, have, bag, full }) => `<div class="need1${mapDrops.get(card.id).has(mapHot) ? ' hot' : ''}" data-id="${card.id}"><div class="art"><img alt=""></div><div><span>${escape(card.name)}</span><p class="meter" style="margin-bottom:0"><i style="width:${percent(have, full)}"></i><i style="width:${percent(bag, full)}"></i></p></div>${bag ? `<em>+${bag}</em>` : ''}<b>${have}/${full}</b></div>`).join('')}
+            <div class="fine">${[left > 12 ? `and ${left - 12} more` : '', ready.length ? `In your bag, ready to deposit: ${names(ready)}` : '', done.length ? `\u2713 ${done.length} complete: ${names(done)}` : ''].filter(Boolean).join('<br>')}</div>`;
+        if (html === mapHtml) { placeMap(); return; }
+        mapHtml = html;
+        box.innerHTML = `${html}<button class="x" title="Hide the list. The gear menu in Item Collection brings it back.">\u00d7</button>`;
+        box.querySelector('.x').addEventListener('click', () => {
+            shown$.map = false;
+            saveShown();
+            hideMap();
+            const box = $('.options [data-show="map"]');
+            if (box) box.checked = false;
+        });
+        box.querySelectorAll('.need1').forEach(row => showArt(row.querySelector('img'), byId.get(Number(row.dataset.id))));
+        placeMap();
+    }
+    // A press that moves drags it; one that does not folds or opens it.
+    function dragMap(event) {
+        if (event.button || !event.target.closest?.('.grab')) return;
+        const box = mapHost.shadowRoot.querySelector('.map');
+        const from = box.getBoundingClientRect();
+        let moved = false;
+        const move = e => {
+            const x = e.clientX - event.clientX;
+            const y = e.clientY - event.clientY;
+            if (!moved && Math.hypot(x, y) < 4) return;
+            moved = true;
+            shown$.mapAt = { right: Math.round(innerWidth - from.right - x), top: Math.round(from.top + y) };
+            placeMap();
+        };
+        const stop = () => {
+            removeEventListener('pointermove', move, true);
+            removeEventListener('pointerup', end, true);
+            removeEventListener('pointercancel', stop, true);
+            endDrag = null;
+        };
+        const end = () => {
+            stop();
+            if (!moved) shown$.mapFolded = shown$.mapFolded !== true;
+            saveShown();
+            renderMap();
+        };
+        endDrag?.();
+        endDrag = stop;
+        addEventListener('pointermove', move, true);
+        addEventListener('pointerup', end, true);
+        addEventListener('pointercancel', stop, true);
+    }
+    let endDrag = null;
+    // Asked on arrival, again soon if nothing was there yet, and every 30 s after: monsters
+    // respawn, and a boss may come late.
+    // What was seen stays listed for the visit, so a cleared spawn does not flicker away.
+    async function scanMap(first = false) {
+        clearTimeout(mapTimer);
+        if (!mapOn()) return;
+        const visit = mapVisit;
+        mapTimer = setTimeout(scanMap, 30000);
+        const reply = await ask('here');
+        if (visit !== mapVisit || !reply.ok) return;
+        const found = parseBag(reply.fields[1] || '');
+        if (!found.length && first) {
+            clearTimeout(mapTimer);
+            mapTimer = setTimeout(scanMap, 1500);
+        }
+        if (found.length && mapStale) { mapDrops.clear(); mapStale = false; }
+        for (const [card, mob] of found) mapDrops.set(card, (mapDrops.get(card) || new Set()).add(mob));
+        if (!mapDrops.size) return;
+        renderMap();
+        if (rules) await readBag();
+        else await refresh();
+    }
+    async function enterMap(name) {
+        const id = String(name || '').replace(/\.(gat|rsw)$/i, '').toLowerCase();
+        const visit = ++mapVisit;
+        if (id !== mapId) { 
+            mapId = id;
+            mapTitle = '';
+            if (!mapSeen.has(id)) mapSeen.set(id, new Map());
+            mapDrops = mapSeen.get(id);
+            mapStale = true;
+        }
+        renderMap();
+        clearTimeout(mapTimer);
+        // The client tells the server it has arrived right after this event, so ask just behind it.
+        mapTimer = setTimeout(scanMap, 50, true);
+        if (mapOn() && !rules) refresh();
+        const title = (await loadMapNames()).get(id);
+        if (title && visit === mapVisit) { mapTitle = title; renderMap(); }
+    }
+    // The card of the monster being fought is lit up.
     const targetPoll = setInterval(() => {
-        if (!inGame || !showing('hint')) return;
-        let target;
-        try { target = api.snapshot?.()?.target; } catch { return; }
-        if (!target?.id || target.id === lastTarget) return;
-        lastTarget = target.id;
-        hideHint();
-        showHint(target);
+        if (!mapHost) return;
+        if (!shown$.mapAt) placeMap(); // Falseworld's tracker may appear after the list.
+        let hot = 0;
+        try { hot = Number(api.snapshot?.()?.target?.class) || 0; } catch {}
+        if (hot === mapHot) return;
+        mapHot = hot;
+        mapHost.shadowRoot.querySelectorAll('.need1').forEach(row => row.classList.toggle('hot', !!mapDrops.get(Number(row.dataset.id))?.has(hot)));
     }, 300);
-    addEventListener('pointermove', trackPointer, true);
+    addEventListener('resize', placeMap);
     api.cleanup(() => {
+        mapVisit++;
         clearInterval(targetPoll);
-        removeEventListener('pointermove', trackPointer, true);
-        lastTarget = null;
-        hideHint();
+        clearTimeout(mapTimer);
+        removeEventListener('resize', placeMap);
+        endDrag?.();
+        hideMap();
     });
 
-    api.on('map:enter', () => { inGame = true; showLauncher(); }, { replay: true });
-    api.on('map:leave', () => { inGame = false; lastTarget = null; hideHint(); showLauncher(); if (win.isOpen()) win.hide(); });
+    api.on('map:enter', event => { inGame = true; showLauncher(); enterMap(event?.name); }, { replay: true });
+    api.on('map:leave', () => { inGame = false; mapVisit++; clearTimeout(mapTimer); endDrag?.(); hideMap(); showLauncher(); if (win.isOpen()) win.hide(); });
     api.on('server:event', ({ command, text }) => { if (command === 'icui' && text === 'open' && inGame) open(); });
 
     // Our icon among the Basic Info window's menu icons. There is no API for this
